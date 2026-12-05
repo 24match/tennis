@@ -471,6 +471,12 @@ func applyStateFor(ctx context.Context, db *sql.DB, st State, sc scope) error {
 	if sc.me == nil {
 		return fmt.Errorf("未登录")
 	}
+	// 超级管理员不属于任何家庭：录入/导入前必须先选中一个家庭，
+	// 否则写入的记录会没有家庭归属（清空操作不受此限制）。
+	if sc.me.Role == "super" && sc.family == "" &&
+		(len(st.Lessons) > 0 || len(st.Bookings) > 0 || len(st.Rackets) > 0) {
+		return fmt.Errorf("请先在上方选择一个家庭，再导入数据")
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

@@ -129,24 +129,28 @@ func clearSessionCookie(w http.ResponseWriter) {
 }
 
 // lookupSession 用 cookie 里的 token 换取用户。
+// 超级管理员不属于任何家庭，family_id 为 NULL，所以这里必须用 LEFT JOIN。
 func lookupSession(ctx context.Context, db *sql.DB, token string) (*User, error) {
 	if token == "" {
 		return nil, nil
 	}
 	var u User
+	var famID, famName sql.NullString
 	err := db.QueryRowContext(ctx, `
 		SELECT u.id, u.username, u.display_name, u.role, u.family_id, f.name
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
-		JOIN families f ON f.id = u.family_id
+		LEFT JOIN families f ON f.id = u.family_id
 		WHERE s.token = $1 AND s.expires_at > now()`, token).
-		Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &u.FamilyID, &u.FamilyName)
+		Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &famID, &famName)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	u.FamilyID = famID.String
+	u.FamilyName = famName.String
 	return &u, nil
 }
 
@@ -223,7 +227,8 @@ func authStatusHandler(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-// setupHandler 只在系统还没有任何用户时可用：创建第一个家庭 + 超级管理员。
+// setupHandler 只在系统还没有任何用户时可用：创建第一个超级管理员。
+// 超级管理员是平台账号，不隶属于任何家庭；家庭由他在后台另行创建。
 func setupHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
@@ -243,13 +248,9 @@ func setupHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 		in.Username = strings.ToLower(strings.TrimSpace(in.Username))
-		in.FamilyName = strings.TrimSpace(in.FamilyName)
 		if in.Username == "" || len(in.Password) < 6 {
 			writeErr(w, http.StatusBadRequest, fmt.Errorf("用户名必填，密码至少 6 位"))
 			return
-		}
-		if in.FamilyName == "" {
-			in.FamilyName = "我的家庭"
 		}
 		if in.DisplayName == "" {
 			in.DisplayName = in.Username
@@ -260,36 +261,11 @@ func setupHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		tx, err := db.BeginTx(ctx, nil)
-		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err)
-			return
-		}
-		defer tx.Rollback()
-
-		famID := "fam-" + newToken()[:12]
 		userID := "usr-" + newToken()[:12]
-		if _, err := tx.ExecContext(ctx, `INSERT INTO families (id,name) VALUES ($1,$2)`, famID, in.FamilyName); err != nil {
-			writeErr(w, http.StatusInternalServerError, err)
-			return
-		}
-		if _, err := tx.ExecContext(ctx,
+		if _, err := db.ExecContext(ctx,
 			`INSERT INTO users (id,family_id,username,display_name,role,pass_hash)
-			 VALUES ($1,$2,$3,$4,'super',$5)`,
-			userID, famID, in.Username, in.DisplayName, hash); err != nil {
-			writeErr(w, http.StatusInternalServerError, err)
-			return
-		}
-		// 把初始化前录入的历史记录归到这个家庭与管理员名下
-		for _, table := range []string{"lessons", "bookings", "rackets"} {
-			if _, err := tx.ExecContext(ctx,
-				`UPDATE `+table+` SET family_id=$1, user_id=$2 WHERE family_id='' OR family_id IS NULL`,
-				famID, userID); err != nil {
-				writeErr(w, http.StatusInternalServerError, err)
-				return
-			}
-		}
-		if err := tx.Commit(); err != nil {
+			 VALUES ($1,NULL,$2,$3,'super',$4)`,
+			userID, in.Username, in.DisplayName, hash); err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
@@ -306,7 +282,7 @@ func setupHandler(db *sql.DB) http.HandlerFunc {
 		writeJSON(w, http.StatusCreated, map[string]interface{}{
 			"ok": true,
 			"me": &User{ID: userID, Username: in.Username, DisplayName: in.DisplayName,
-				Role: "super", FamilyID: famID, FamilyName: in.FamilyName},
+				Role: "super"},
 		})
 	}
 }
@@ -323,12 +299,13 @@ func loginHandler(db *sql.DB) http.HandlerFunc {
 		in.Username = strings.ToLower(strings.TrimSpace(in.Username))
 
 		var u User
+		var famID, famName sql.NullString
 		var hash string
 		err := db.QueryRowContext(ctx, `
 			SELECT u.id, u.username, u.display_name, u.role, u.family_id, f.name, u.pass_hash
-			FROM users u JOIN families f ON f.id = u.family_id
+			FROM users u LEFT JOIN families f ON f.id = u.family_id
 			WHERE u.username = $1`, in.Username).
-			Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &u.FamilyID, &u.FamilyName, &hash)
+			Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &famID, &famName, &hash)
 		if err == sql.ErrNoRows {
 			writeErr(w, http.StatusUnauthorized, fmt.Errorf("用户名或密码不正确"))
 			return
@@ -337,6 +314,8 @@ func loginHandler(db *sql.DB) http.HandlerFunc {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
+		u.FamilyID = famID.String
+		u.FamilyName = famName.String
 		if !verifyPassword(in.Password, hash) {
 			writeErr(w, http.StatusUnauthorized, fmt.Errorf("用户名或密码不正确"))
 			return
@@ -543,10 +522,12 @@ func usersHandler(db *sql.DB) http.HandlerFunc {
 			out := []User{}
 			for rows.Next() {
 				var x User
-				if err := rows.Scan(&x.ID, &x.Username, &x.DisplayName, &x.Role, &x.FamilyID, &x.FamilyName); err != nil {
+				var famID sql.NullString
+				if err := rows.Scan(&x.ID, &x.Username, &x.DisplayName, &x.Role, &famID, &x.FamilyName); err != nil {
 					writeErr(w, http.StatusInternalServerError, err)
 					return
 				}
+				x.FamilyID = famID.String
 				out = append(out, x)
 			}
 			writeJSON(w, http.StatusOK, out)
@@ -566,12 +547,18 @@ func usersHandler(db *sql.DB) http.HandlerFunc {
 			}
 			in.Username = strings.ToLower(strings.TrimSpace(in.Username))
 			in.FamilyID = strings.TrimSpace(in.FamilyID)
-			if in.FamilyID == "" || in.Username == "" || len(in.Password) < 6 {
-				writeErr(w, http.StatusBadRequest, fmt.Errorf("请填写家庭、用户名，密码至少 6 位"))
+			// 超级管理员不属于任何家庭；普通成员必须指定家庭
+			isSuperRole := in.Role == "super"
+			if in.Username == "" || len(in.Password) < 6 {
+				writeErr(w, http.StatusBadRequest, fmt.Errorf("请填写用户名，密码至少 6 位"))
+				return
+			}
+			if !isSuperRole && in.FamilyID == "" {
+				writeErr(w, http.StatusBadRequest, fmt.Errorf("请选择成员所属的家庭"))
 				return
 			}
 			role := "member"
-			if in.Role == "super" {
+			if isSuperRole {
 				role = "super"
 			}
 			if in.DisplayName == "" {
@@ -592,10 +579,17 @@ func usersHandler(db *sql.DB) http.HandlerFunc {
 				return
 			}
 			id := "usr-" + newToken()[:12]
+			var famArg interface{}
+			if isSuperRole {
+				famArg = nil
+				in.FamilyID = ""
+			} else {
+				famArg = in.FamilyID
+			}
 			if _, err := db.ExecContext(ctx,
 				`INSERT INTO users (id,family_id,username,display_name,role,pass_hash)
 				 VALUES ($1,$2,$3,$4,$5,$6)`,
-				id, in.FamilyID, in.Username, in.DisplayName, role, hash); err != nil {
+				id, famArg, in.Username, in.DisplayName, role, hash); err != nil {
 				writeErr(w, http.StatusInternalServerError, err)
 				return
 			}

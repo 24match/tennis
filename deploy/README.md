@@ -93,5 +93,14 @@ curl http://192.168.1.121:8888/api/health
 ## 6. 数据与备份
 
 - 记录全在 PostgreSQL 里，容器可以随意重建、升级
-- 备份用页面「数据与连接 → 导出 JSON」，或在 NAS 上执行 `pg_dump tennis_journal`
+- 备份用页面「数据与连接 → 导出 JSON」（仅超级管理员可见），或在 NAS 上执行 `pg_dump tennis_journal`
 - 升级：替换 `bin/` 里的二进制后重启容器；走 Dockerfile 的方式则重新 `docker compose up -d --build`
+
+## 7. 账号角色
+
+| 角色 | 是否属于家庭 | 页面可见范围 |
+|---|---|---|
+| 超级管理员 | 不属于任何家庭（`users.family_id` 为 NULL） | 全部家庭明细 + 「数据与连接」（家庭/成员管理、导入导出、清空） |
+| 家庭成员 | 属于某一个家庭 | 自己的记录 + 家庭合计；看不到「数据与连接」页签 |
+
+**升级到本版本时注意**：早期版本的 `users.family_id` 是 NOT NULL，服务启动会自动执行 `ALTER TABLE ... DROP NOT NULL`，无需手工改表；老超级管理员账号需要把 `family_id` 置空（或迁移到普通成员账号）。

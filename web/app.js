@@ -42,8 +42,9 @@ const todayStr = () => { const d = new Date(); return [d.getFullYear(), String(d
 const weekdays = ['周日','周一','周二','周三','周四','周五','周六'];
 function dateParts(ds){
   const d = new Date((ds || todayStr()) + 'T00:00:00');
-  if (isNaN(d)) return {dd:'--', ym:'----.--', wd:''};
-  return {dd:String(d.getDate()).padStart(2,'0'), ym:d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0'), wd:weekdays[d.getDay()]};
+  const pad = n => String(n).padStart(2,'0');
+  if (isNaN(d)) return {md:'--.--', yyyy:'----', wd:''};
+  return {md:pad(d.getMonth()+1)+'.'+pad(d.getDate()), yyyy:String(d.getFullYear()), wd:weekdays[d.getDay()]};
 }
 const fmtDate = ds => (ds || '').replace(/-/g,'.');
 const money = n => '¥' + (Number(n) || 0).toLocaleString('zh-CN', {minimumFractionDigits:0, maximumFractionDigits:2});
@@ -161,6 +162,7 @@ async function refresh(quiet){
     families = state.families || [];
     summary = state.summary || null;
     online = true; lastError = '';
+    applyRoleVisibility();
     renderAll();
     return true;
   } catch(err){
@@ -218,13 +220,12 @@ function showAuth(needSetup){
   screen.hidden = false;
   $('#authTitle').textContent = needSetup ? '创建超级管理员' : '登录';
   $('#authDesc').textContent = needSetup
-    ? '先建一个家庭和第一个账号，之后可以再添加家庭成员。'
+    ? '超级管理员是平台账号，不属于任何家庭，可以查看所有家庭的数据。'
     : '记录属于你自己，也属于你的家庭。';
   $('#authSubmit').textContent = needSetup ? '创建并进入' : '登录';
-  $('#familyField').classList.toggle('hidden', !needSetup);
   $('#displayField').classList.toggle('hidden', !needSetup);
   $('#authHint').textContent = needSetup
-    ? '这个账号是超级管理员，可以查看所有家庭的数据。'
+    ? '建好后可在「数据与连接」里新建家庭、添加家庭成员。'
     : '忘记密码请联系超级管理员重置。';
   $('#authError').hidden = true;
   screen.dataset.mode = needSetup ? 'setup' : 'login';
@@ -247,7 +248,6 @@ async function submitAuth(e){
   const payload = {
     username:(f.username.value || '').trim(),
     password:f.password.value || '',
-    familyName:(f.familyName?.value || '').trim(),
     displayName:(f.displayName?.value || '').trim(),
   };
   $('#authSubmit').disabled = true;
@@ -258,6 +258,7 @@ async function submitAuth(e){
     me = r.me; familyView = '';
     hideAuth();
     f.reset();
+    applyRoleVisibility();
     await refresh(true);
     await testConnection(true);
     toast(mode === 'setup' ? '初始化完成，开始记录吧' : '欢迎回来');
@@ -272,6 +273,7 @@ async function doLogout(){
   try { await apiFetch('/auth/logout', {method:'POST'}); } catch(e){}
   me = null; families = []; summary = null; familyView = '';
   state = {version:1, demo:false, me:null, families:[], summary:null, skills:[], lessons:[], bookings:[], rackets:[]};
+  applyRoleVisibility();
   renderAll();
   showAuth(false);
 }
@@ -286,8 +288,8 @@ function renderNavUser(){
   const box = $('#navUser');
   if (!box) return;
   if (!me){ box.innerHTML = ''; return; }
-  const roleText = me.role === 'super' ? '超级管理员' : '家庭成员';
   const isSuper = me.role === 'super';
+  const roleText = isSuper ? '超级管理员' : '家庭成员';
   const sel = isSuper ? `<select class="family-select" id="familySelect">
       <option value="" ${familyView === '' ? 'selected' : ''}>全部家庭</option>
       ${families.map(f => `<option value="${esc(f.id)}" ${familyView === f.id ? 'selected' : ''}>${esc(f.name)}${f.members ? '（' + f.members + '人）' : ''}</option>`).join('')}
@@ -296,9 +298,25 @@ function renderNavUser(){
     <span class="user-chip" title="${esc(me.username)}">
       <b>${esc(me.displayName || me.username)}</b>
       <span class="user-role ${isSuper ? 'super' : ''}">${roleText}</span>
-      ${isSuper ? '' : `<span class="user-family">${esc(me.familyName)}</span>`}
+      ${isSuper ? '' : `<span class="user-family">${esc(me.familyName || '')}</span>`}
     </span>
+    ${isSuper ? '' : `<button class="btn tiny ghost-btn" data-act="change-password">改密码</button>`}
     <button class="btn tiny ghost-btn" data-act="logout">退出</button>`;
+}
+
+// 只有超级管理员能看到「数据与连接」：入口按钮与整块视图一起隐藏。
+function isSuper(){ return !!(me && me.role === 'super'); }
+function applyRoleVisibility(){
+  const superOn = isSuper();
+  $$('[data-super-only]').forEach(el => { el.hidden = !superOn; });
+  if (!superOn){
+    const cur = (location.hash || '').slice(1);
+    if (cur === 'data' || !me) {
+      const activeTab = $('.tab.active');
+      if (!activeTab || activeTab.dataset.view === 'data') showView('overview');
+      else showView(activeTab.dataset.view);
+    }
+  }
 }
 
 
@@ -508,7 +526,7 @@ function renderLessons(){
     if (l.notes) note += `<div class="lesson-note">${esc(l.notes)}</div>`;
     if (l.nextFocus) note += `<div class="lesson-note" style="border-top:0;padding-top:2px"><strong>下次重点：</strong>${esc(l.nextFocus)}</div>`;
     return `<article class="lesson-card">
-      <div class="date-block"><span class="dd">${d.dd}</span><span class="ym">${d.ym}</span><span class="wd">${d.wd} ${esc(l.time||'')}</span></div>
+      <div class="date-block"><span class="md">${d.md}</span><span class="ym">${d.yyyy}</span><span class="wd">${d.wd} ${esc(l.time||'')}</span></div>
       <div class="lesson-body">
         <div class="lesson-top">
           <div style="min-width:0">
@@ -676,6 +694,7 @@ function renderRackets(){
 
 /* ---------------- Render: data ---------------- */
 function renderData(){
+  if (!isSuper()) return;   // 普通成员没有这个页面
   $('#dataStats').innerHTML = [
     ['课程', state.lessons.length], ['订场', state.bookings.length],
     ['球拍', state.rackets.length], ['大类', state.skills.length],
@@ -683,37 +702,30 @@ function renderData(){
   renderAdminPanel();
 }
 
-// 家庭与成员：超级管理员可管理；普通成员只看到自己属于哪个家庭
+// 家庭与成员：超级管理员不属于任何家庭，这里是他的管理台
 function renderAdminPanel(){
   const box = $('#adminPanel');
   if (!box) return;
-  if (!me){ box.innerHTML = ''; return; }
-  if (me.role !== 'super'){
-    box.innerHTML = `<div class="panel">
-      <div class="panel-head"><h3>我的身份</h3><span class="badge ghost">家庭成员</span></div>
-      <p class="hint" style="margin:0 0 12px">你属于「<b>${esc(me.familyName)}</b>」，账号 <code>${esc(me.username)}</code>。<br>
-      你能看到自己的全部记录；家人的记录对你是不可见的，但家庭合计花费会把他们算进去。</p>
-      <button class="btn tiny" data-act="change-password">修改密码</button>
-    </div>`;
-    return;
-  }
+  if (!isSuper()){ box.innerHTML = ''; return; }
   box.innerHTML = `<div class="panel">
     <div class="panel-head"><h3>家庭与成员</h3><button class="btn tiny" data-act="new-family">＋ 新建家庭</button></div>
     <div class="family-list">
-      ${families.map(f => `<div class="family-row">
+      ${families.length ? families.map(f => `<div class="family-row">
         <div class="family-main">
           <b>${esc(f.name)}</b>
-          <span class="family-meta">${f.members || 0} 位成员${f.id === me.familyId ? ' · 我的家庭' : ''}</span>
+          <span class="family-meta">${f.members || 0} 位成员</span>
         </div>
         <div class="family-ops">
           <button class="btn tiny" data-act="new-member" data-family="${esc(f.id)}">＋ 添加成员</button>
           <button class="btn tiny" data-act="view-members" data-family="${esc(f.id)}" data-name="${esc(f.name)}">查看成员</button>
-          ${f.id === me.familyId ? '' : `<button class="btn tiny danger" data-act="del-family" data-id="${esc(f.id)}" data-name="${esc(f.name)}">删除</button>`}
+          <button class="btn tiny danger" data-act="del-family" data-id="${esc(f.id)}" data-name="${esc(f.name)}">删除</button>
         </div>
-      </div>`).join('')}
+      </div>`).join('') : '<p class="hint" style="margin:0">还没有家庭，先新建一个家庭，再往里添加成员。</p>'}
     </div>
-    <p class="hint" style="margin:10px 0 12px">超级管理员可以切换上方家庭看全部明细；普通成员登录后只能看到自己的记录与所在家庭的合计花费。</p>
-    <button class="btn tiny" data-act="change-password">修改我的密码</button>
+    <p class="hint" style="margin:10px 0 12px">超级管理员不属于任何家庭，默认看到全部家庭的明细；在上方下拉里选中某个家庭可以只看那一家。普通成员登录后只能看到自己的记录与所在家庭的合计花费。</p>
+    <div class="btn-row">
+      <button class="btn tiny" data-act="change-password">修改我的密码</button>
+    </div>
   </div>`;
 }
 
@@ -775,6 +787,8 @@ function renderAll(){
 }
 function showView(v){
   if (!VIEWS.includes(v)) v = 'overview';
+  // 「数据与连接」是超管专属，普通成员即便手动改 hash 也不会进入
+  if (v === 'data' && !isSuper()) v = 'overview';
   $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
   $$('.view').forEach(x => x.classList.toggle('hidden', x.id !== 'view-' + v));
   try { if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v); } catch(e){}
@@ -1191,6 +1205,7 @@ document.addEventListener('change', e => {
   if (!status.authed){ showAuth(false); return; }
   me = status.me;
   hideAuth();
+  applyRoleVisibility();
   await testConnection(true);
   await refresh(true);
   if (location.hash && VIEWS.includes(location.hash.slice(1))) showView(location.hash.slice(1));

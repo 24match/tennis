@@ -24,10 +24,6 @@
     <p class="auth-desc" id="authDesc">记录属于你自己，也属于你的家庭。</p>
 
     <form id="authForm">
-      <label class="auth-field hidden" id="familyField">
-        <span>家庭名称</span>
-        <input class="input" name="familyName" placeholder="如：梁家" autocomplete="organization">
-      </label>
       <label class="auth-field">
         <span>用户名</span>
         <input class="input" name="username" required autocomplete="username" placeholder="字母或数字">
@@ -76,7 +72,7 @@
     <button class="tab" data-act="tab" data-view="skills">动作进度</button>
     <button class="tab" data-act="tab" data-view="courts">订场记录</button>
     <button class="tab" data-act="tab" data-view="rackets">球拍与花费</button>
-    <button class="tab" data-act="tab" data-view="data">数据与连接</button>
+    <button class="tab" data-act="tab" data-view="data" data-super-only hidden>数据与连接</button>
     <div class="nav-user" id="navUser"></div>
   </div>
 </nav>
@@ -163,13 +159,13 @@
       <div id="racketList" class="card-list"></div>
     </section>
 
-    <!-- 数据与连接 -->
-    <section class="view hidden" id="view-data">
+    <!-- 数据与连接：仅超级管理员可见（普通成员不渲染入口，也不可直接跳转） -->
+    <section class="view hidden" id="view-data" data-super-only hidden>
       <div class="section-head">
         <div>
-          <p class="eyebrow dark">DATA &amp; CONNECTION</p>
+          <p class="eyebrow dark">SUPER ADMIN ONLY</p>
           <h2>数据与连接</h2>
-          <p class="section-desc">所有课程、订场与动作都直接读写 PostgreSQL，连接配置已在后端完成，浏览器不保存任何记录或设置。</p>
+          <p class="section-desc">所有课程、订场与动作都直接读写 PostgreSQL，连接配置已在后端完成，浏览器不保存任何记录或设置。本页仅超级管理员可见。</p>
         </div>
       </div>
 

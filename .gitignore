@@ -18,3 +18,7 @@ deploy/*.zip
 # Go 测试与覆盖率产物
 *.test
 *.out
+
+# 数据备份（本地保留，不要提交）
+backup/
+.tmpq/

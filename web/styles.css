@@ -103,6 +103,8 @@ h1{
 }
 .tab:hover{color:var(--grass);background:rgba(21,90,56,.04)}
 .tab.active{color:var(--grass-deep);border-bottom-color:var(--grass);font-weight:600}
+/* 超管专属入口（数据与连接）对普通成员整体隐藏 */
+.tab[hidden],.view[hidden]{display:none !important}
 
 /* ---------- Common ---------- */
 .main-wrap{padding-top:28px;padding-bottom:64px;min-height:64vh}
@@ -214,7 +216,7 @@ h1{
   border-right:1px dashed var(--line);background:#f7f3e6;
   display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px 8px;text-align:center;
 }
-.date-block .dd{font-family:var(--serif);font-size:34px;line-height:1;color:var(--grass-deep)}
+.date-block .md{font-family:var(--serif);font-size:30px;line-height:1;color:var(--grass-deep);letter-spacing:.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
 .date-block .ym{font-family:var(--serif);font-size:11px;letter-spacing:.14em;color:var(--ink-soft);margin-top:6px}
 .date-block .wd{font-size:10.5px;color:var(--gold);margin-top:3px;letter-spacing:.1em}
 .lesson-body{padding:16px 24px 16px 20px;min-width:0}
@@ -448,7 +450,7 @@ h1{
   .wrap{padding:0 16px}
   .lesson-card{grid-template-columns:76px 1fr}
   .date-block{padding:12px 4px}
-  .date-block .dd{font-size:26px}
+  .date-block .md{font-size:23px}
   .lesson-body{padding:13px 14px}
   .lesson-top{flex-direction:column;gap:6px}
   .court-card{grid-template-columns:1fr}
@@ -464,6 +466,7 @@ h1{
   .nav,.footer,.demo-banner,.card-actions,.btn,.toolbar,.modal-backdrop,.toast{display:none !important}
   body{background:#fff}
   .view.hidden{display:block !important}
+  .view[hidden]{display:none !important}
   .panel,.lesson-card,.court-card,.skill-card{box-shadow:none;break-inside:avoid}
 }
 

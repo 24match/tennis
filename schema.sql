@@ -88,7 +88,8 @@ CREATE INDEX IF NOT EXISTS idx_lesson_skills_skill ON lesson_skills (skill_id);
 
 /* ================= 账号与家庭 =================
    层级：家庭 families → 用户 users → 业务记录（记录带 family_id + user_id）
-   角色：super（超级管理员，可看所有家庭）/ member（普通成员，只看自己的明细） */
+   角色：super（超级管理员，不属于任何家庭，可看所有家庭的明细）
+         member（普通成员，只看自己的明细 + 所在家庭的合计） */
 
 CREATE TABLE IF NOT EXISTS families (
     id         TEXT PRIMARY KEY,
@@ -96,15 +97,19 @@ CREATE TABLE IF NOT EXISTS families (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- family_id 允许为 NULL：超级管理员是平台账号，不隶属于任何家庭
 CREATE TABLE IF NOT EXISTS users (
     id           TEXT PRIMARY KEY,
-    family_id    TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+    family_id    TEXT REFERENCES families(id) ON DELETE CASCADE,
     username     TEXT NOT NULL UNIQUE,
     display_name TEXT NOT NULL DEFAULT '',
     role         TEXT NOT NULL DEFAULT 'member',
     pass_hash    TEXT NOT NULL,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- 老库升级：早期版本 family_id 是 NOT NULL，这里放开（幂等）
+ALTER TABLE users ALTER COLUMN family_id DROP NOT NULL;
 
 CREATE TABLE IF NOT EXISTS sessions (
     token      TEXT PRIMARY KEY,

@@ -85,7 +85,12 @@ func stateHandler(db *sql.DB) http.HandlerFunc {
 			writeJSON(w, http.StatusOK, st)
 
 		case http.MethodPut:
-			// 整包替换只作用于当前可见范围（普通用户是自己的记录，管理员是所选家庭）
+			// 整包替换（导入 / 清空 / 演示数据）只对超级管理员开放，
+			// 普通家庭成员没有「数据与连接」页面，也不应该整包覆盖数据库。
+			if sc.me == nil || sc.me.Role != "super" {
+				writeErr(w, http.StatusForbidden, fmt.Errorf("只有超级管理员可以导入或清空数据"))
+				return
+			}
 			var st State
 			if !decodeJSON(w, r, &st) {
 				return
@@ -145,16 +150,27 @@ func canModify(sc scope, familyID, userID string) bool {
 }
 
 // tagOwner 给新记录打上家庭与用户标记。
+// 超级管理员不属于任何家庭，记录归属到他当前选中的家庭（未选家庭时由调用方拦截）。
 func tagOwner(sc scope, familyID, userID *string) {
 	if sc.me == nil {
 		return
 	}
 	if *familyID == "" {
-		*familyID = sc.me.FamilyID
+		if sc.me.Role == "super" {
+			*familyID = sc.family
+		} else {
+			*familyID = sc.me.FamilyID
+		}
 	}
 	if *userID == "" {
 		*userID = sc.me.ID
 	}
+}
+
+// superNeedsFamily 超级管理员录入业务数据前必须先选一个家庭，
+// 否则记录会没有家庭归属，谁都统计不到。
+func superNeedsFamily(sc scope) bool {
+	return sc.me != nil && sc.me.Role == "super" && sc.family == ""
 }
 
 // collectionHandler 处理 /api/{resource} 的列表与新增。
@@ -183,6 +199,10 @@ func collectionHandler(db *sql.DB, resource string) http.HandlerFunc {
 			}
 
 		case http.MethodPost:
+			if superNeedsFamily(sc) && resource != "skills" {
+				writeErr(w, http.StatusBadRequest, fmt.Errorf("请先在上方选择一个家庭，再添加记录"))
+				return
+			}
 			switch resource {
 			case "lessons":
 				var v Lesson
