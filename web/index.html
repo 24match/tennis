@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>网球课记 · The Grass Court Notebook</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<div class="auth-screen" id="authScreen" hidden>
+  <div class="auth-card">
+    <div class="auth-crest" aria-hidden="true">
+      <svg viewBox="0 0 96 96" fill="none">
+        <circle cx="48" cy="48" r="44" stroke="currentColor" stroke-width="1.2"/>
+        <circle cx="48" cy="48" r="38" stroke="currentColor" stroke-width="0.7" opacity=".65"/>
+        <circle cx="48" cy="48" r="27" stroke="currentColor" stroke-width="1.1" opacity=".9"/>
+        <path d="M31 22c11 8 11 44 0 52M65 22c-11 8-11 44 0 52" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <p class="eyebrow">THE GRASS COURT NOTEBOOK</p>
+    <h2 id="authTitle">登录</h2>
+    <p class="auth-desc" id="authDesc">记录属于你自己，也属于你的家庭。</p>
+
+    <form id="authForm">
+      <label class="auth-field hidden" id="familyField">
+        <span>家庭名称</span>
+        <input class="input" name="familyName" placeholder="如：梁家" autocomplete="organization">
+      </label>
+      <label class="auth-field">
+        <span>用户名</span>
+        <input class="input" name="username" required autocomplete="username" placeholder="字母或数字">
+      </label>
+      <label class="auth-field hidden" id="displayField">
+        <span>显示名称</span>
+        <input class="input" name="displayName" placeholder="如：沛毅" autocomplete="nickname">
+      </label>
+      <label class="auth-field">
+        <span>密码</span>
+        <input class="input" name="password" type="password" required autocomplete="current-password" placeholder="至少 6 位">
+      </label>
+      <p class="auth-error" id="authError" hidden></p>
+      <button class="btn primary auth-submit" type="submit" id="authSubmit">登录</button>
+    </form>
+    <p class="auth-hint" id="authHint">首次使用会引导你创建超级管理员账号。</p>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="wrap hero-inner">
+    <div class="crest" aria-hidden="true">
+      <svg viewBox="0 0 96 96" fill="none">
+        <circle cx="48" cy="48" r="44" stroke="currentColor" stroke-width="1.2"/>
+        <circle cx="48" cy="48" r="38" stroke="currentColor" stroke-width="0.7" opacity=".65"/>
+        <circle cx="48" cy="48" r="27" stroke="currentColor" stroke-width="1.1" opacity=".9"/>
+        <path d="M31 22c11 8 11 44 0 52M65 22c-11 8-11 44 0 52" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M48 9v6M48 81v6" stroke="currentColor" stroke-width="1.2"/>
+        <path d="M12 48h6M78 48h6" stroke="currentColor" stroke-width="1.2"/>
+      </svg>
+    </div>
+    <div class="hero-copy">
+      <p class="eyebrow">THE GRASS COURT NOTEBOOK &nbsp;·&nbsp; EST. 2026</p>
+      <h1>网球课记</h1>
+      <p class="hero-sub">每一次挥拍，都值得被记下。</p>
+    </div>
+    <div class="hero-stats" id="heroStats"></div>
+  </div>
+  <div class="court-line" aria-hidden="true"></div>
+</header>
+
+<nav class="nav">
+  <div class="wrap nav-inner" id="nav">
+    <button class="tab active" data-act="tab" data-view="overview">总览</button>
+    <button class="tab" data-act="tab" data-view="lessons">课程手记</button>
+    <button class="tab" data-act="tab" data-view="skills">动作进度</button>
+    <button class="tab" data-act="tab" data-view="courts">订场记录</button>
+    <button class="tab" data-act="tab" data-view="rackets">球拍与花费</button>
+    <button class="tab" data-act="tab" data-view="data">数据与连接</button>
+    <div class="nav-user" id="navUser"></div>
+  </div>
+</nav>
+
+<div class="wrap main-wrap">
+  <div class="conn-banner hidden" id="connBanner">
+    <span class="conn-dot" aria-hidden="true"></span>
+    <span id="connBannerText"></span>
+    <button class="btn tiny" data-act="retry-conn">重新连接</button>
+  </div>
+
+  <main>
+    <!-- 总览 -->
+    <section class="view" id="view-overview"><div id="overviewBody"></div></section>
+
+    <!-- 课程手记 -->
+    <section class="view hidden" id="view-lessons">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow dark">LESSON NOTES</p>
+          <h2>课程手记</h2>
+          <p class="section-desc">记录每堂课练了什么动作、练到了哪一步。</p>
+        </div>
+        <button class="btn primary" data-act="new-lesson">＋ 记一堂课</button>
+      </div>
+      <div class="toolbar">
+        <input class="input search" id="lessonSearch" type="search" placeholder="搜索动作、教练、笔记…" autocomplete="off">
+        <span class="toolbar-count" id="lessonCount"></span>
+      </div>
+      <div id="lessonList" class="card-list"></div>
+    </section>
+
+    <!-- 动作进度 -->
+    <section class="view hidden" id="view-skills">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow dark">STROKE GROUPS</p>
+          <h2>技术大类进度</h2>
+          <p class="section-desc">按握拍与准备、正手、反手等大类统计；五个阶段：初识 → 分解 → 连贯 → 对抗 → 实战，取历次课程中的最高掌握度。</p>
+        </div>
+        <button class="btn primary" data-act="new-skill">＋ 添加大类</button>
+      </div>
+      <div class="toolbar">
+        <input class="input search" id="skillSearch" type="search" placeholder="搜索大类名称…" autocomplete="off">
+        <span class="toolbar-count" id="skillCount"></span>
+      </div>
+      <div id="skillGroups"></div>
+    </section>
+
+    <!-- 订场记录 -->
+    <section class="view hidden" id="view-courts">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow dark">COURT BOOKINGS</p>
+          <h2>订场记录</h2>
+          <p class="section-desc">室内、室外、发球机场分开记，地址与定位链接一并留下。</p>
+        </div>
+        <button class="btn primary" data-act="new-booking">＋ 记一次订场</button>
+      </div>
+      <div id="courtStats"></div>
+      <div class="toolbar">
+        <div class="segmented" id="courtFilter"></div>
+        <input class="input search" id="courtSearch" type="search" placeholder="搜索场地、地址…" autocomplete="off">
+        <span class="toolbar-count" id="courtCount"></span>
+      </div>
+      <div id="courtList" class="card-list"></div>
+    </section>
+
+    <!-- 球拍与花费 -->
+    <section class="view hidden" id="view-rackets">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow dark">RACKETS &amp; EXPENSES</p>
+          <h2>球拍与花费</h2>
+          <p class="section-desc">记录买过的球拍与价格；订场、私教课、球拍的花费会汇总到总览。</p>
+        </div>
+        <button class="btn primary" data-act="new-racket">＋ 记一支球拍</button>
+      </div>
+      <div id="expenseSummary"></div>
+      <div class="toolbar">
+        <input class="input search" id="racketSearch" type="search" placeholder="搜索品牌、型号、渠道…" autocomplete="off">
+        <span class="toolbar-count" id="racketCount"></span>
+      </div>
+      <div id="racketList" class="card-list"></div>
+    </section>
+
+    <!-- 数据与连接 -->
+    <section class="view hidden" id="view-data">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow dark">DATA &amp; CONNECTION</p>
+          <h2>数据与连接</h2>
+          <p class="section-desc">所有课程、订场与动作都直接读写 PostgreSQL，连接配置已在后端完成，浏览器不保存任何记录或设置。</p>
+        </div>
+      </div>
+
+      <div class="data-grid">
+        <div class="panel">
+          <div class="panel-head"><h3>数据库状态</h3><span class="badge" id="modeBadge">连接中…</span></div>
+          <div class="connection-box" id="connectionBox">正在连接数据库…</div>
+          <div class="divider"></div>
+          <div class="field">
+            <label>数据流向</label>
+            <p class="hint" style="margin:0">页面 → <code>Go REST API</code> → <code>PostgreSQL 18</code>。数据库连接已在后端 <code>.env</code> 中配置完成，页面无需任何设置；新增、编辑、删除、导入、清空全部即时落库。</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>备份与维护</h3></div>
+          <div class="field">
+            <label>导出 / 导入</label>
+            <p class="hint">把数据库里的内容导出成 JSON 备份；导入会用备份覆盖数据库。</p>
+            <div class="btn-row">
+              <button class="btn" data-act="export">导出 JSON</button>
+              <button class="btn" data-act="import">导入 JSON</button>
+              <input type="file" id="importFile" accept="application/json,.json" class="hidden">
+            </div>
+          </div>
+          <div class="divider"></div>
+          <div class="field">
+            <label>数据库当前记录</label>
+            <div id="dataStats" class="mini-stats"></div>
+          </div>
+          <div class="divider"></div>
+          <div class="field danger-zone">
+            <label>清空与演示</label>
+            <div class="btn-row">
+              <button class="btn" data-act="load-demo">写入演示数据</button>
+              <button class="btn danger" data-act="clear-all">清空课程与订场</button>
+            </div>
+            <p class="hint">清空会删除数据库中的课程与订场（动作库保留），不可恢复，请先导出备份。</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="adminPanel"></div>
+
+      <div class="panel backend-note">
+        <div class="panel-head"><h3>后端连接说明</h3><span class="badge ghost">GO · POSTGRESQL</span></div>
+        <ol class="steps">
+          <li>在 PostgreSQL 中建一个数据库，例如 <code>CREATE DATABASE tennis_journal;</code></li>
+          <li>数据库连接串已写入项目根目录的 <code>.env</code>（<code>DATABASE_URL</code>），换机器时按新环境修改这一处即可。</li>
+          <li>在项目目录执行 <code>go mod tidy &amp;&amp; go run .</code>，服务自动建表、初始化技术大类并监听 <code>:8080</code>。</li>
+          <li>只读连通性测试：<code>go run . -ping</code>；连通性 + 自动建表自检：<code>go run . -check</code>。</li>
+          <li>打开 <code>http://localhost:8080</code> 即可，页面与 API 同源，无需任何配置。</li>
+        </ol>
+        <p class="hint">接口：<code>/api/health</code>、<code>/api/state</code>（整包导入导出），以及 <code>/api/lessons</code>、<code>/api/bookings</code>、<code>/api/skills</code> 的完整增删改查。表结构见 <code>schema.sql</code>。直接双击 <code>web/index.html</code> 也能使用，页面会自动连接本机 8080 端口的后端。</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <span>THE GRASS COURT NOTEBOOK · 网球课记</span>
+    <span id="footerStatus">正在连接 PostgreSQL…</span>
+  </div>
+</footer>
+
+<div class="modal-backdrop hidden" id="modalRoot">
+  <div class="modal" id="modalBox" role="dialog" aria-modal="true"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+.git
+.gitignore
+.idea
+.DS_Store
+deploy
+*.md
+tennis-journal
+.env
+.env.*
+!/.env.docker.example

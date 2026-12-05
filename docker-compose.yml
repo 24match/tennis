@@ -1,0 +1,30 @@
+# 网球课记 · Docker Compose（在 NAS 上构建镜像运行）
+#
+# 用法：把整个项目目录放到 NAS，在该目录执行
+#   docker compose up -d --build
+#
+# 数据库连接从同目录的 .env 读取（Compose 会自动加载），也可以在这里直接写死。
+services:
+  tennis-journal:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tennis-journal:latest
+    container_name: tennis-journal
+    restart: unless-stopped
+    ports:
+      - "8888:8080"
+    environment:
+      PORT: "8080"
+      PGHOST: ${PGHOST:-192.168.1.121}
+      PGPORT: ${PGPORT:-5432}
+      PGUSER: ${PGUSER:-mtc8n24}
+      PGPASSWORD: ${PGPASSWORD:?请在 .env 里设置 PGPASSWORD}
+      PGDATABASE: ${PGDATABASE:-tennis_journal}
+      PGSSLMODE: ${PGSSLMODE:-disable}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s

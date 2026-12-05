@@ -1,0 +1,37 @@
+# 网球课记 · 免构建启动（用官方 alpine 镜像 + 预编译二进制，NAS 上不需要 docker build）
+#
+# 目录结构（与 NAS 上的挂载目录一致）：
+#   deploy/
+#     docker-compose.yml
+#     .env                       ← 从 .env.example 复制并填密码
+#     bin/tennis-journal-linux-amd64
+#     bin/tennis-journal-linux-arm64
+#
+# 用法：在与本文件同一目录执行
+#   docker compose up -d
+services:
+  tennis-journal:
+    image: alpine:3.20
+    container_name: tennis-journal
+    restart: unless-stopped
+    ports:
+      - "8888:8080"
+    volumes:
+      - ./bin:/opt/bin:ro
+      - ./start.sh:/opt/start.sh:ro
+    environment:
+      PORT: "8080"
+      PGHOST: ${PGHOST:-192.168.1.121}
+      PGPORT: ${PGPORT:-5432}
+      PGUSER: ${PGUSER:-mtc8n24}
+      PGPASSWORD: ${PGPASSWORD:?请在 .env 里设置 PGPASSWORD}
+      PGDATABASE: ${PGDATABASE:-tennis_journal}
+      PGSSLMODE: ${PGSSLMODE:-disable}
+    # 按架构挑二进制、补执行位后启动（逻辑见同目录 start.sh）
+    entrypoint: ["/bin/sh", "/opt/start.sh"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 8s

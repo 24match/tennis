@@ -1,0 +1,20 @@
+# 本地配置与凭据（切勿提交）
+.env
+.env.local
+.env.*
+!.env.example
+
+# 构建产物 / 二进制
+tennis-journal
+tennis-journal.exe
+deploy/bin/
+deploy/*.zip
+
+# IDE 与系统文件
+.idea/
+.vscode/
+.DS_Store
+
+# Go 测试与覆盖率产物
+*.test
+*.out

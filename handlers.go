@@ -1,0 +1,431 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+)
+
+func writeJSON(w http.ResponseWriter, code int, v interface{}) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, code int, err error) {
+	writeJSON(w, code, map[string]string{"error": err.Error()})
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, v interface{}) bool {
+	defer r.Body.Close()
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(v); err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("请求体不是合法 JSON：%w", err))
+		return false
+	}
+	return true
+}
+
+func shortVersion(v string) string {
+	if i := strings.Index(v, " on "); i > 0 {
+		return v[:i]
+	}
+	if len(v) > 60 {
+		return v[:60]
+	}
+	return v
+}
+
+func healthHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+
+		var version string
+		if err := db.QueryRowContext(ctx, `SELECT version()`).Scan(&version); err != nil {
+			writeErr(w, http.StatusServiceUnavailable, fmt.Errorf("数据库不可用：%w", err))
+			return
+		}
+		counts, err := tableCounts(ctx, db)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"status":      "ok",
+			"database":    shortVersion(version),
+			"server_time": time.Now().Format("2006-01-02 15:04:05"),
+			"counts":      counts,
+		})
+	}
+}
+
+// scopeOf 从请求里解析可见范围：普通用户忽略 family 参数。
+func scopeOf(r *http.Request) scope {
+	u := currentUser(r)
+	return newScope(u, strings.TrimSpace(r.URL.Query().Get("family")))
+}
+
+func stateHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		sc := scopeOf(r)
+
+		switch r.Method {
+		case http.MethodGet:
+			st, err := readStateFor(ctx, db, sc)
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, st)
+
+		case http.MethodPut:
+			// 整包替换只作用于当前可见范围（普通用户是自己的记录，管理员是所选家庭）
+			var st State
+			if !decodeJSON(w, r, &st) {
+				return
+			}
+			st.ensureSlices()
+			if err := applyStateFor(ctx, db, st, sc); err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]interface{}{
+				"ok":       true,
+				"lessons":  len(st.Lessons),
+				"bookings": len(st.Bookings),
+				"rackets":  len(st.Rackets),
+				"skills":   len(st.Skills),
+			})
+
+		default:
+			writeErr(w, http.StatusMethodNotAllowed, fmt.Errorf("不支持 %s", r.Method))
+		}
+	}
+}
+
+func newID() string {
+	return fmt.Sprintf("r%x", time.Now().UnixNano())
+}
+
+// recordOwner 取出某条记录归属，用于编辑/删除时的越权判断。
+func recordOwner(ctx context.Context, db *sql.DB, table, id string) (familyID, userID string, found bool, err error) {
+	okTable := map[string]bool{"lessons": true, "bookings": true, "rackets": true}[table]
+	if !okTable {
+		return "", "", false, fmt.Errorf("未知的资源类型")
+	}
+	err = db.QueryRowContext(ctx,
+		`SELECT family_id, user_id FROM `+table+` WHERE id=$1`, id).Scan(&familyID, &userID)
+	if err == sql.ErrNoRows {
+		return "", "", false, nil
+	}
+	if err != nil {
+		return "", "", false, err
+	}
+	return familyID, userID, true, nil
+}
+
+// canModify 普通用户只能改自己的记录；管理员可以改当前范围内的记录。
+func canModify(sc scope, familyID, userID string) bool {
+	if sc.me == nil {
+		return false
+	}
+	if sc.me.Role == "super" {
+		if sc.family == "" {
+			return true
+		}
+		return familyID == sc.family
+	}
+	return userID == sc.me.ID
+}
+
+// tagOwner 给新记录打上家庭与用户标记。
+func tagOwner(sc scope, familyID, userID *string) {
+	if sc.me == nil {
+		return
+	}
+	if *familyID == "" {
+		*familyID = sc.me.FamilyID
+	}
+	if *userID == "" {
+		*userID = sc.me.ID
+	}
+}
+
+// collectionHandler 处理 /api/{resource} 的列表与新增。
+func collectionHandler(db *sql.DB, resource string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		sc := scopeOf(r)
+
+		switch r.Method {
+		case http.MethodGet:
+			st, err := readStateFor(ctx, db, sc)
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			switch resource {
+			case "lessons":
+				writeJSON(w, http.StatusOK, st.Lessons)
+			case "bookings":
+				writeJSON(w, http.StatusOK, st.Bookings)
+			case "rackets":
+				writeJSON(w, http.StatusOK, st.Rackets)
+			default:
+				writeJSON(w, http.StatusOK, st.Skills)
+			}
+
+		case http.MethodPost:
+			switch resource {
+			case "lessons":
+				var v Lesson
+				if !decodeJSON(w, r, &v) {
+					return
+				}
+				if v.ID == "" {
+					v.ID = newID()
+				}
+				if v.CreatedAt == "" {
+					v.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+				}
+				if v.Skills == nil {
+					v.Skills = []LessonSkill{}
+				}
+				tagOwner(sc, &v.FamilyID, &v.UserID)
+				if err := upsertLesson(ctx, db, v); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				writeJSON(w, http.StatusCreated, v)
+			case "bookings":
+				var v Booking
+				if !decodeJSON(w, r, &v) {
+					return
+				}
+				if v.ID == "" {
+					v.ID = newID()
+				}
+				if v.CreatedAt == "" {
+					v.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+				}
+				tagOwner(sc, &v.FamilyID, &v.UserID)
+				if err := upsertBooking(ctx, db, v); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				writeJSON(w, http.StatusCreated, v)
+			case "rackets":
+				var v Racket
+				if !decodeJSON(w, r, &v) {
+					return
+				}
+				if v.ID == "" {
+					v.ID = newID()
+				}
+				if v.CreatedAt == "" {
+					v.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+				}
+				tagOwner(sc, &v.FamilyID, &v.UserID)
+				if err := upsertRacket(ctx, db, v); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				writeJSON(w, http.StatusCreated, v)
+			default:
+				var v Skill
+				if !decodeJSON(w, r, &v) {
+					return
+				}
+				if v.ID == "" {
+					v.ID = newID()
+				}
+				if err := upsertSkill(ctx, db, v); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				writeJSON(w, http.StatusCreated, v)
+			}
+
+		default:
+			writeErr(w, http.StatusMethodNotAllowed, fmt.Errorf("不支持 %s", r.Method))
+		}
+	}
+}
+
+// itemHandler 处理 /api/{resource}/{id} 的单条读、改、删。
+func itemHandler(db *sql.DB, resource string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/"+resource+"/"), "/")
+		if id == "" || strings.Contains(id, "/") {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("缺少记录 id"))
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		sc := scopeOf(r)
+
+		switch r.Method {
+		case http.MethodGet:
+			st, err := readStateFor(ctx, db, sc)
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			switch resource {
+			case "lessons":
+				for _, v := range st.Lessons {
+					if v.ID == id {
+						writeJSON(w, http.StatusOK, v)
+						return
+					}
+				}
+			case "bookings":
+				for _, v := range st.Bookings {
+					if v.ID == id {
+						writeJSON(w, http.StatusOK, v)
+						return
+					}
+				}
+			case "rackets":
+				for _, v := range st.Rackets {
+					if v.ID == id {
+						writeJSON(w, http.StatusOK, v)
+						return
+					}
+				}
+			default:
+				for _, v := range st.Skills {
+					if v.ID == id {
+						writeJSON(w, http.StatusOK, v)
+						return
+					}
+				}
+			}
+			writeErr(w, http.StatusNotFound, fmt.Errorf("记录不存在"))
+
+		case http.MethodPut:
+			switch resource {
+			case "lessons":
+				var v Lesson
+				if !decodeJSON(w, r, &v) {
+					return
+				}
+				fam, uid, found, err := recordOwner(ctx, db, "lessons", id)
+				if err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				if found && !canModify(sc, fam, uid) {
+					writeErr(w, http.StatusForbidden, fmt.Errorf("只能修改自己的记录"))
+					return
+				}
+				v.ID = id
+				v.FamilyID, v.UserID = fam, uid
+				tagOwner(sc, &v.FamilyID, &v.UserID)
+				if err := upsertLesson(ctx, db, v); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				writeJSON(w, http.StatusOK, v)
+			case "bookings":
+				var v Booking
+				if !decodeJSON(w, r, &v) {
+					return
+				}
+				fam, uid, found, err := recordOwner(ctx, db, "bookings", id)
+				if err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				if found && !canModify(sc, fam, uid) {
+					writeErr(w, http.StatusForbidden, fmt.Errorf("只能修改自己的记录"))
+					return
+				}
+				v.ID = id
+				v.FamilyID, v.UserID = fam, uid
+				tagOwner(sc, &v.FamilyID, &v.UserID)
+				if err := upsertBooking(ctx, db, v); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				writeJSON(w, http.StatusOK, v)
+			case "rackets":
+				var v Racket
+				if !decodeJSON(w, r, &v) {
+					return
+				}
+				fam, uid, found, err := recordOwner(ctx, db, "rackets", id)
+				if err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				if found && !canModify(sc, fam, uid) {
+					writeErr(w, http.StatusForbidden, fmt.Errorf("只能修改自己的记录"))
+					return
+				}
+				v.ID = id
+				v.FamilyID, v.UserID = fam, uid
+				tagOwner(sc, &v.FamilyID, &v.UserID)
+				if err := upsertRacket(ctx, db, v); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				writeJSON(w, http.StatusOK, v)
+			default:
+				var v Skill
+				if !decodeJSON(w, r, &v) {
+					return
+				}
+				v.ID = id
+				if err := upsertSkill(ctx, db, v); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				writeJSON(w, http.StatusOK, v)
+			}
+
+		case http.MethodDelete:
+			if resource == "skills" {
+				res, err := db.ExecContext(ctx, `DELETE FROM skills WHERE id=$1`, id)
+				if err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				if n, _ := res.RowsAffected(); n == 0 {
+					writeErr(w, http.StatusNotFound, fmt.Errorf("记录不存在"))
+					return
+				}
+				writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "deleted": id})
+				return
+			}
+			fam, uid, found, err := recordOwner(ctx, db, resource, id)
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			if !found {
+				writeErr(w, http.StatusNotFound, fmt.Errorf("记录不存在"))
+				return
+			}
+			if !canModify(sc, fam, uid) {
+				writeErr(w, http.StatusForbidden, fmt.Errorf("只能删除自己的记录"))
+				return
+			}
+			if _, err := db.ExecContext(ctx, `DELETE FROM `+resource+` WHERE id=$1`, id); err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "deleted": id})
+
+		default:
+			writeErr(w, http.StatusMethodNotAllowed, fmt.Errorf("不支持 %s", r.Method))
+		}
+	}
+}
