@@ -66,6 +66,9 @@ CREATE TABLE IF NOT EXISTS bookings (
 -- 老库升级：已存在的 lessons 表补上 cost 列（幂等）
 ALTER TABLE lessons ADD COLUMN IF NOT EXISTS cost NUMERIC(10,2) NOT NULL DEFAULT 0;
 
+-- 该堂课是否计入报班学时消耗（自主练习等可选「否」，避免误扣课时）
+ALTER TABLE lessons ADD COLUMN IF NOT EXISTS count_hours BOOLEAN NOT NULL DEFAULT true;
+
 -- 球拍记录：记录买入的球拍与花费
 CREATE TABLE IF NOT EXISTS rackets (
     id           TEXT          PRIMARY KEY,
@@ -110,6 +113,26 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- 老库升级：早期版本 family_id 是 NOT NULL，这里放开（幂等）
 ALTER TABLE users ALTER COLUMN family_id DROP NOT NULL;
+
+-- 报班学时账户（旧版单总学时字段，保留兼容；实际使用见下方 coach_hours 表）
+ALTER TABLE users ADD COLUMN IF NOT EXISTS total_hours NUMERIC(10,2) NOT NULL DEFAULT 0;
+
+-- 教练学时账户：一个用户在一个教练处有一条记录，记录购买的总学时。
+-- 已消耗由课程时长按「用户 + 教练」自动汇总，剩余 = 总学时 - 已消耗。
+-- 同一用户下教练名唯一，避免重复建账。
+CREATE TABLE IF NOT EXISTS coach_hours (
+    id           TEXT          PRIMARY KEY,
+    user_id      TEXT          NOT NULL,
+    family_id    TEXT          NOT NULL DEFAULT '',
+    coach        TEXT          NOT NULL,
+    total_hours  NUMERIC(10,2) NOT NULL DEFAULT 0,
+    note         TEXT          NOT NULL DEFAULT '',
+    created_at   TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    updated_at   TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    UNIQUE (user_id, coach)
+);
+CREATE INDEX IF NOT EXISTS idx_coach_hours_user   ON coach_hours (user_id);
+CREATE INDEX IF NOT EXISTS idx_coach_hours_family ON coach_hours (family_id);
 
 CREATE TABLE IF NOT EXISTS sessions (
     token      TEXT PRIMARY KEY,

@@ -137,12 +137,12 @@ func lookupSession(ctx context.Context, db *sql.DB, token string) (*User, error)
 	var u User
 	var famID, famName sql.NullString
 	err := db.QueryRowContext(ctx, `
-		SELECT u.id, u.username, u.display_name, u.role, u.family_id, f.name
+		SELECT u.id, u.username, u.display_name, u.role, u.family_id, f.name, u.total_hours
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
 		LEFT JOIN families f ON f.id = u.family_id
 		WHERE s.token = $1 AND s.expires_at > now()`, token).
-		Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &famID, &famName)
+		Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &famID, &famName, &u.TotalHours)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -302,10 +302,10 @@ func loginHandler(db *sql.DB) http.HandlerFunc {
 		var famID, famName sql.NullString
 		var hash string
 		err := db.QueryRowContext(ctx, `
-			SELECT u.id, u.username, u.display_name, u.role, u.family_id, f.name, u.pass_hash
+			SELECT u.id, u.username, u.display_name, u.role, u.family_id, f.name, u.total_hours, u.pass_hash
 			FROM users u LEFT JOIN families f ON f.id = u.family_id
 			WHERE u.username = $1`, in.Username).
-			Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &famID, &famName, &hash)
+			Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &famID, &famName, &u.TotalHours, &hash)
 		if err == sql.ErrNoRows {
 			writeErr(w, http.StatusUnauthorized, fmt.Errorf("用户名或密码不正确"))
 			return
@@ -506,13 +506,14 @@ func usersHandler(db *sql.DB) http.HandlerFunc {
 
 		if r.Method == http.MethodGet {
 			fam := r.URL.Query().Get("familyId")
-			q := `SELECT id, username, display_name, role, family_id, '' FROM users`
+			q := `SELECT u.id, u.username, u.display_name, u.role, u.family_id, COALESCE(f.name,''), u.total_hours
+			      FROM users u LEFT JOIN families f ON f.id=u.family_id`
 			args := []interface{}{}
 			if fam != "" {
-				q += ` WHERE family_id=$1`
+				q += ` WHERE u.family_id=$1`
 				args = append(args, fam)
 			}
-			q += ` ORDER BY created_at`
+			q += ` ORDER BY u.created_at`
 			rows, err := db.QueryContext(ctx, q, args...)
 			if err != nil {
 				writeErr(w, http.StatusInternalServerError, err)
@@ -523,7 +524,7 @@ func usersHandler(db *sql.DB) http.HandlerFunc {
 			for rows.Next() {
 				var x User
 				var famID sql.NullString
-				if err := rows.Scan(&x.ID, &x.Username, &x.DisplayName, &x.Role, &famID, &x.FamilyName); err != nil {
+				if err := rows.Scan(&x.ID, &x.Username, &x.DisplayName, &x.Role, &famID, &x.FamilyName, &x.TotalHours); err != nil {
 					writeErr(w, http.StatusInternalServerError, err)
 					return
 				}

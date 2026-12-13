@@ -555,3 +555,38 @@ h1{
 }
 .member-row code{font-size:11px;color:var(--ink-soft);margin-left:6px}
 .member-role{font-size:10.5px;color:var(--ink-soft);letter-spacing:.06em}
+
+/* ---------- 学时账户 ---------- */
+.hours-card{
+  position:relative;background:var(--paper);border:1px solid var(--line);
+  padding:20px 22px;margin-bottom:14px;box-shadow:var(--shadow);
+}
+.hours-card.mine{border-color:var(--gold-soft);background:linear-gradient(180deg,#fffdf4,var(--paper))}
+.hours-top{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.hours-name{font-family:var(--serif);font-size:19px;color:var(--grass-deep);letter-spacing:.03em}
+.hours-self{font-family:var(--sans);font-size:10px;letter-spacing:.1em;color:var(--gold);
+  border:1px solid var(--gold-soft);padding:1px 7px;margin-left:6px;vertical-align:middle}
+.hours-owner{font-family:var(--sans);font-size:10px;letter-spacing:.06em;color:var(--purple);
+  border:1px solid var(--purple-soft);background:var(--purple-soft);padding:1px 7px;margin-left:8px;vertical-align:middle}
+.hours-sub{font-size:12px;color:var(--ink-soft);margin-top:4px}
+.hours-remain{text-align:right;display:flex;flex-direction:column;gap:2px;min-width:130px}
+.hours-remain span{font-size:11px;letter-spacing:.1em;color:var(--ink-soft)}
+.hours-remain b{font-family:var(--serif);font-size:27px;line-height:1.1;color:var(--grass-deep)}
+.hours-remain.low b{color:var(--gold)}
+.hours-remain.over b{color:var(--red)}
+.hours-track{height:8px;background:var(--line-soft);margin:16px 0 12px;overflow:hidden;border-radius:2px}
+.hours-track i{display:block;height:100%;background:linear-gradient(90deg,var(--grass),var(--grass-mid));transition:width .4s}
+.hours-figures{display:flex;gap:26px;flex-wrap:wrap;font-size:12px;color:var(--ink-soft)}
+.hours-figures b{font-family:var(--serif);font-size:15px;color:var(--ink);margin-left:4px}
+.hours-est{font-size:12px;color:var(--gold);margin:12px 0 0}
+.hours-edit{position:absolute;right:20px;bottom:16px}
+.hours-family-head{display:flex;align-items:center;gap:10px;margin:22px 0 12px}
+.hours-family-head h3{font-family:var(--serif);font-size:16px;color:var(--grass-deep);margin:0;letter-spacing:.04em}
+.check-line{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--ink-soft);line-height:1.5;cursor:pointer;font-weight:400}
+.check-line input{margin-top:3px;accent-color:var(--grass)}
+
+@media (max-width:820px){
+  .hours-figures{gap:14px}
+  .hours-remain{text-align:left}
+  .hours-edit{position:static;margin-top:14px}
+}

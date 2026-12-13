@@ -72,6 +72,7 @@
     <button class="tab" data-act="tab" data-view="skills">动作进度</button>
     <button class="tab" data-act="tab" data-view="courts">订场记录</button>
     <button class="tab" data-act="tab" data-view="rackets">球拍与花费</button>
+    <button class="tab" data-act="tab" data-view="hours">学时账户</button>
     <button class="tab" data-act="tab" data-view="data" data-super-only hidden>数据与连接</button>
     <div class="nav-user" id="navUser"></div>
   </div>
@@ -159,6 +160,19 @@
       <div id="racketList" class="card-list"></div>
     </section>
 
+    <!-- 学时账户 -->
+    <section class="view hidden" id="view-hours">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow dark">CLASS HOURS</p>
+          <h2>学时账户</h2>
+          <p class="section-desc">一个教练一个学时账户：按教练记录购买的总学时，记课时自动扣减对应教练的学时，随时知道还剩多少可以上。体验课不计入。</p>
+        </div>
+        <button class="btn primary" data-act="edit-hours" data-id="">＋ 添加教练学时</button>
+      </div>
+      <div id="hoursBody"></div>
+    </section>
+
     <!-- 数据与连接：仅超级管理员可见（普通成员不渲染入口，也不可直接跳转） -->
     <section class="view hidden" id="view-data" data-super-only hidden>
       <div class="section-head">
@@ -219,7 +233,7 @@
           <li>只读连通性测试：<code>go run . -ping</code>；连通性 + 自动建表自检：<code>go run . -check</code>。</li>
           <li>打开 <code>http://localhost:8080</code> 即可，页面与 API 同源，无需任何配置。</li>
         </ol>
-        <p class="hint">接口：<code>/api/health</code>、<code>/api/state</code>（整包导入导出），以及 <code>/api/lessons</code>、<code>/api/bookings</code>、<code>/api/skills</code> 的完整增删改查。表结构见 <code>schema.sql</code>。直接双击 <code>web/index.html</code> 也能使用，页面会自动连接本机 8080 端口的后端。</p>
+        <p class="hint">接口：<code>/api/health</code>、<code>/api/state</code>（整包导入导出），以及 <code>/api/lessons</code>、<code>/api/bookings</code>、<code>/api/rackets</code>、<code>/api/skills</code> 的完整增删改查与 <code>/api/hours</code>（设置学时）。表结构见 <code>schema.sql</code>。直接双击 <code>web/index.html</code> 也能使用，页面会自动连接本机 8080 端口的后端。</p>
       </div>
     </section>
   </main>

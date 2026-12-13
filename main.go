@@ -147,6 +147,7 @@ func main() {
 	// 以下接口都需要登录
 	mux.HandleFunc("/api/families", requireAuth(db, familiesHandler(db)))
 	mux.HandleFunc("/api/users", requireAuth(db, usersHandler(db)))
+	mux.HandleFunc("/api/hours", requireAuth(db, hoursHandler(db)))
 	mux.HandleFunc("/api/state", requireAuth(db, stateHandler(db)))
 	for _, res := range []string{"lessons", "bookings", "rackets", "skills"} {
 		r := res

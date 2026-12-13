@@ -449,3 +449,131 @@ func itemHandler(db *sql.DB, resource string) http.HandlerFunc {
 		}
 	}
 }
+
+// hoursHandler 管理「用户 + 教练」的学时账户。
+//
+//	POST   /api/hours                  新增/更新一条账户（按 user_id+coach 唯一，重复则更新）
+//	DELETE /api/hours?id=...           删除一条账户
+//
+// 普通成员只能操作自己名下的账户；超级管理员可操作当前可见家庭范围内的任意成员。
+func hoursHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		sc := scopeOf(r)
+
+		switch r.Method {
+		case http.MethodPost:
+			var in struct {
+				ID         string  `json:"id"`
+				UserID     string  `json:"userId"`
+				Coach      string  `json:"coach"`
+				TotalHours float64 `json:"totalHours"`
+				Note       string  `json:"note"`
+			}
+			if !decodeJSON(w, r, &in) {
+				return
+			}
+			in.Coach = strings.TrimSpace(in.Coach)
+			if in.Coach == "" {
+				writeErr(w, http.StatusBadRequest, fmt.Errorf("请填写教练姓名"))
+				return
+			}
+			if in.TotalHours < 0 {
+				writeErr(w, http.StatusBadRequest, fmt.Errorf("总学时不能为负数"))
+				return
+			}
+
+			// 确定账户归属用户
+			target := sc.me.ID // 默认自己
+			if in.UserID != "" && in.UserID != sc.me.ID {
+				if sc.me.Role != "super" {
+					writeErr(w, http.StatusForbidden, fmt.Errorf("只能修改自己的学时"))
+					return
+				}
+				var fam sql.NullString
+				err := db.QueryRowContext(ctx, `SELECT family_id FROM users WHERE id=$1`, in.UserID).Scan(&fam)
+				if err == sql.ErrNoRows {
+					writeErr(w, http.StatusNotFound, fmt.Errorf("用户不存在"))
+					return
+				}
+				if err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				if !sc.familyMatches(fam.String) {
+					writeErr(w, http.StatusForbidden, fmt.Errorf("该成员不在当前查看的家庭范围内"))
+					return
+				}
+				target = in.UserID
+			}
+
+			// 归属家庭：成员用自己家庭的 id；超管代建时用目标用户的家庭
+			var familyID string
+			var fam sql.NullString
+			if err := db.QueryRowContext(ctx, `SELECT family_id FROM users WHERE id=$1`, target).Scan(&fam); err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			familyID = fam.String
+
+			// 若指定了 id（更新），校验该记录归属在可修改范围内
+			if in.ID != "" {
+				var recUser, recFam string
+				err := db.QueryRowContext(ctx, `SELECT user_id, family_id FROM coach_hours WHERE id=$1`, in.ID).Scan(&recUser, &recFam)
+				if err == sql.ErrNoRows {
+					writeErr(w, http.StatusNotFound, fmt.Errorf("学时账户不存在"))
+					return
+				}
+				if err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				if !canModify(sc, recFam, recUser) {
+					writeErr(w, http.StatusForbidden, fmt.Errorf("只能修改自己或当前范围内的学时账户"))
+					return
+				}
+				familyID = recFam
+			}
+
+			c := CoachHour{
+				ID: in.ID, UserID: target, FamilyID: familyID,
+				Coach: in.Coach, TotalHours: in.TotalHours, Note: in.Note,
+			}
+			if err := upsertCoachHour(ctx, db, c); err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "userId": target, "coach": in.Coach})
+
+		case http.MethodDelete:
+			id := strings.TrimSpace(r.URL.Query().Get("id"))
+			if id == "" {
+				writeErr(w, http.StatusBadRequest, fmt.Errorf("缺少账户 id"))
+				return
+			}
+			var fam, uid string
+			err := db.QueryRowContext(ctx, `SELECT family_id, user_id FROM coach_hours WHERE id=$1`, id).Scan(&fam, &uid)
+			if err == sql.ErrNoRows {
+				writeErr(w, http.StatusNotFound, fmt.Errorf("学时账户不存在"))
+				return
+			}
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			if !canModify(sc, fam, uid) {
+				writeErr(w, http.StatusForbidden, fmt.Errorf("只能删除自己或当前范围内的学时账户"))
+				return
+			}
+			if _, err := db.ExecContext(ctx, `DELETE FROM coach_hours WHERE id=$1`, id); err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "deleted": id})
+
+		default:
+			writeErr(w, http.StatusMethodNotAllowed, fmt.Errorf("不支持 %s", r.Method))
+		}
+	}
+}

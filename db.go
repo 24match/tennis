@@ -155,16 +155,16 @@ func upsertSkill(ctx context.Context, q execer, s Skill) error {
 func upsertLesson(ctx context.Context, q execer, l Lesson) error {
 	_, err := q.ExecContext(ctx, `
 		INSERT INTO lessons (id, lesson_date, start_time, kind, coach, duration_min, cost,
-		                     booking_id, mood, notes, next_focus, created_at, family_id, user_id)
-		VALUES ($1,$2::date,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::timestamptz,$13,$14)
+		                     booking_id, mood, notes, next_focus, count_hours, created_at, family_id, user_id)
+		VALUES ($1,$2::date,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::timestamptz,$14,$15)
 		ON CONFLICT (id) DO UPDATE SET
 			lesson_date=EXCLUDED.lesson_date, start_time=EXCLUDED.start_time,
 			kind=EXCLUDED.kind, coach=EXCLUDED.coach, duration_min=EXCLUDED.duration_min,
 			cost=EXCLUDED.cost, booking_id=EXCLUDED.booking_id, mood=EXCLUDED.mood,
-			notes=EXCLUDED.notes, next_focus=EXCLUDED.next_focus,
+			notes=EXCLUDED.notes, next_focus=EXCLUDED.next_focus, count_hours=EXCLUDED.count_hours,
 			family_id=EXCLUDED.family_id, user_id=EXCLUDED.user_id, updated_at=now()`,
 		l.ID, dateOrToday(l.Date), l.Time, l.Kind, l.Coach, l.Duration, l.Cost,
-		l.BookingID, l.Mood, l.Notes, l.NextFocus, tsOrNow(l.CreatedAt), l.FamilyID, l.UserID)
+		l.BookingID, l.Mood, l.Notes, l.NextFocus, l.CountHours, tsOrNow(l.CreatedAt), l.FamilyID, l.UserID)
 	if err != nil {
 		return err
 	}
@@ -222,8 +222,9 @@ func upsertRacket(ctx context.Context, q execer, r Racket) error {
 /* ---------------- 可见范围 ---------------- */
 
 // scope 决定一次请求能看到哪些记录：
-//   member → 只能看自己（明细），家庭合计另算
-//   super  → 可看全部家庭，或指定某一个家庭
+//
+//	member → 只能看自己（明细），家庭合计另算
+//	super  → 可看全部家庭，或指定某一个家庭
 type scope struct {
 	me     *User
 	family string // "" 表示全部家庭（仅 super 有效）
@@ -258,6 +259,88 @@ func (sc scope) familyMatches(familyID string) bool {
 		return true
 	}
 	return familyID == sc.family
+}
+
+/* ---------------- 报班学时（按教练） ---------------- */
+
+// upsertCoachHour 写入/更新一条教练学时账户（按用户+教练唯一）。
+func upsertCoachHour(ctx context.Context, q execer, c CoachHour) error {
+	if c.ID == "" {
+		c.ID = "ch-" + newToken()[:12]
+	}
+	_, err := q.ExecContext(ctx, `
+		INSERT INTO coach_hours (id, user_id, family_id, coach, total_hours, note, created_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7::timestamptz)
+		ON CONFLICT (user_id, coach) DO UPDATE SET
+			total_hours=EXCLUDED.total_hours, note=EXCLUDED.note, updated_at=now()`,
+		c.ID, c.UserID, c.FamilyID, strings.TrimSpace(c.Coach), c.TotalHours, c.Note, tsOrNow(c.CreatedAt))
+	return err
+}
+
+// consumptionKey 把「用户 + 教练」拼成统计键，教练名统一去空格。
+func consumptionKey(userID, coach string) string {
+	return userID + "\x00" + strings.TrimSpace(coach)
+}
+
+// accountOf 由一条教练账户和累计消耗算出完整学时账户。
+func accountOf(c CoachHour, name string, usedMin, count int) CoachHourAccount {
+	used := float64(usedMin) / 60.0 // 分钟 → 小时
+	left := c.TotalHours - used
+	if left < 0 {
+		left = 0 // 剩余不为负；超额在界面另行提示
+	}
+	return CoachHourAccount{
+		CoachHour: c, DisplayName: name, UsedHours: used,
+		RemainingHours: left, LessonCount: count,
+	}
+}
+
+// readHoursSummary 读取当前可见范围内的教练学时账户，结合课程按「用户+教练」累计消耗。
+// 普通成员只看自己名下的教练账户；超管看当前家庭（或全部家庭）的所有账户。
+func readHoursSummary(ctx context.Context, db *sql.DB, sc scope, usedByKey, cntByKey map[string]int) (HoursSummary, error) {
+	hs := HoursSummary{Mine: []CoachHourAccount{}, Family: []CoachHourAccount{}}
+	if sc.me == nil {
+		return hs, nil
+	}
+
+	q := `SELECT c.id, c.user_id, c.family_id, c.coach, c.total_hours, c.note,
+	             to_char(c.created_at,'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+	             COALESCE(u.display_name,u.username,''), COALESCE(f.name,'')
+	      FROM coach_hours c
+	      LEFT JOIN users u ON u.id=c.user_id
+	      LEFT JOIN families f ON f.id=c.family_id`
+	args := []interface{}{}
+	if sc.me.Role != "super" {
+		q += ` WHERE c.user_id=$1`
+		args = append(args, sc.me.ID)
+	} else if sc.family != "" {
+		q += ` WHERE c.family_id=$1`
+		args = append(args, sc.family)
+	}
+	q += ` ORDER BY c.coach`
+	rows, err := db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return hs, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c CoachHour
+		var name, famName string
+		if err := rows.Scan(&c.ID, &c.UserID, &c.FamilyID, &c.Coach, &c.TotalHours, &c.Note,
+			&c.CreatedAt, &name, &famName); err != nil {
+			return hs, err
+		}
+		if name == "" {
+			name = famName
+		}
+		key := consumptionKey(c.UserID, c.Coach)
+		acc := accountOf(c, name, usedByKey[key], cntByKey[key])
+		hs.Family = append(hs.Family, acc)
+		if c.UserID == sc.me.ID {
+			hs.Mine = append(hs.Mine, acc)
+		}
+	}
+	return hs, rows.Err()
 }
 
 /* ---------------- 整包读取 ---------------- */
@@ -310,12 +393,15 @@ func readStateFor(ctx context.Context, db *sql.DB, sc scope) (State, error) {
 	famTotals := Totals{}
 	mine := Totals{}
 	lessonIndex := map[string]int{}
+	// 按「用户 + 教练」累计已消耗学时（分钟）与课程数，供教练学时账户使用
+	usedByKey := map[string]int{}
+	cntByKey := map[string]int{}
 
 	// 课程
 	rows, err = db.QueryContext(ctx, `SELECT id,
 		to_char(lesson_date,'YYYY-MM-DD'), start_time, kind, coach, duration_min, cost::float8,
 		booking_id, mood, notes, next_focus, to_char(created_at,'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-		family_id, user_id
+		family_id, user_id, count_hours
 		FROM lessons ORDER BY lesson_date DESC, created_at DESC`)
 	if err != nil {
 		return st, err
@@ -324,11 +410,17 @@ func readStateFor(ctx context.Context, db *sql.DB, sc scope) (State, error) {
 		var l Lesson
 		if err := rows.Scan(&l.ID, &l.Date, &l.Time, &l.Kind, &l.Coach, &l.Duration, &l.Cost,
 			&l.BookingID, &l.Mood, &l.Notes, &l.NextFocus, &l.CreatedAt,
-			&l.FamilyID, &l.UserID); err != nil {
+			&l.FamilyID, &l.UserID, &l.CountHours); err != nil {
 			rows.Close()
 			return st, err
 		}
 		l.Skills = []LessonSkill{}
+		// 体验课强制不计学时；其余按用户勾选决定是否消耗对应教练的学时
+		if l.CountHours && l.UserID != "" && l.Kind != "体验课" {
+			key := consumptionKey(l.UserID, l.Coach)
+			usedByKey[key] += l.Duration
+			cntByKey[key]++
+		}
 		if sc.familyMatches(l.FamilyID) {
 			famTotals.Lessons++
 			famTotals.Minutes += l.Duration
@@ -462,6 +554,16 @@ func readStateFor(ctx context.Context, db *sql.DB, sc scope) (State, error) {
 		}
 	}
 	st.Summary = sum
+
+	hours, err := readHoursSummary(ctx, db, sc, usedByKey, cntByKey)
+	if err != nil {
+		return st, err
+	}
+	st.Hours = hours
+	// 导出备份需要原始学时账户记录（可见范围内）
+	for _, acc := range hours.Family {
+		st.CoachHours = append(st.CoachHours, acc.CoachHour)
+	}
 	return st, nil
 }
 
@@ -492,13 +594,14 @@ func applyStateFor(ctx context.Context, db *sql.DB, st State, sc scope) error {
 		for _, stmt := range []string{
 			`DELETE FROM lesson_skills`,
 			`DELETE FROM lessons`, `DELETE FROM bookings`, `DELETE FROM rackets`,
+			`DELETE FROM coach_hours`,
 		} {
 			if _, err := tx.ExecContext(ctx, stmt); err != nil {
 				return err
 			}
 		}
 	} else if sc.me.Role == "super" {
-		for _, t := range []string{"lessons", "bookings", "rackets"} {
+		for _, t := range []string{"lessons", "bookings", "rackets", "coach_hours"} {
 			if _, err := tx.ExecContext(ctx,
 				`DELETE FROM `+t+` WHERE family_id=$1`, sameFamily); err != nil {
 				return err
@@ -509,7 +612,7 @@ func applyStateFor(ctx context.Context, db *sql.DB, st State, sc scope) error {
 			return err
 		}
 	} else {
-		for _, t := range []string{"lessons", "bookings", "rackets"} {
+		for _, t := range []string{"lessons", "bookings", "rackets", "coach_hours"} {
 			if _, err := tx.ExecContext(ctx,
 				`DELETE FROM `+t+` WHERE user_id=$1`, sc.me.ID); err != nil {
 				return err
@@ -544,6 +647,14 @@ func applyStateFor(ctx context.Context, db *sql.DB, st State, sc scope) error {
 		r.FamilyID = sameFamily
 		r.UserID = sc.me.ID
 		if err := upsertRacket(ctx, tx, r); err != nil {
+			return err
+		}
+	}
+	for _, c := range st.CoachHours {
+		c.FamilyID = sameFamily
+		c.UserID = sc.me.ID
+		c.ID = "" // 让 upsert 按 (user_id, coach) 生成新 id，避免导入旧 id 冲突
+		if err := upsertCoachHour(ctx, tx, c); err != nil {
 			return err
 		}
 	}
@@ -587,7 +698,7 @@ func seedSkills(ctx context.Context, db *sql.DB) error {
 
 func tableCounts(ctx context.Context, db *sql.DB) (map[string]int, error) {
 	counts := map[string]int{}
-	for _, t := range []string{"lessons", "bookings", "rackets", "skills", "users", "families"} {
+	for _, t := range []string{"lessons", "bookings", "rackets", "coach_hours", "skills", "users", "families"} {
 		var n int
 		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM `+t).Scan(&n); err != nil {
 			return nil, err

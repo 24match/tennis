@@ -15,17 +15,17 @@ const COURT_TYPES = [
   {id:'other',   label:'其他场地', icon:'◇', color:'#8a8b76'},
 ];
 const SURFACES = ['草地','硬地','红土','室内地毯','塑胶','未知'];
-const LESSON_KINDS = ['私教课','团课','自主练习','发球机练习','对打练习','比赛'];
+const LESSON_KINDS = ['私教课','团课','体验课','自主练习','发球机练习','对打练习','比赛'];
 const BOOKING_STATUS = [
   {id:'done', label:'已完成'}, {id:'booked', label:'已预约'}, {id:'cancelled', label:'已取消'},
 ];
-const VIEWS = ['overview','lessons','skills','courts','rackets','data'];
+const VIEWS = ['overview','lessons','skills','courts','rackets','hours','data'];
 
 /* ---------------- State ---------------- */
 // 页面由 Go 服务同源提供时直接走相对路径；双击本地 HTML 时回落到本机服务。
 // 数据库连接串只在后端 .env 中配置，页面不提供、也不保存任何连接设置。
 const API_BASE = location.protocol === 'file:' ? 'http://localhost:8080/api' : '/api';
-let state = {version:1, demo:false, me:null, families:[], summary:null, skills:[], lessons:[], bookings:[], rackets:[]};
+let state = {version:1, demo:false, me:null, families:[], summary:null, hours:null, skills:[], lessons:[], bookings:[], rackets:[], coachHours:[]};
 let filters = {lesson:'', skill:'', court:'', courtType:'all', racket:''};
 let online = false, lastError = '', dbInfo = '', countsText = '';
 let submitting = false;
@@ -48,6 +48,14 @@ function dateParts(ds){
 }
 const fmtDate = ds => (ds || '').replace(/-/g,'.');
 const money = n => '¥' + (Number(n) || 0).toLocaleString('zh-CN', {minimumFractionDigits:0, maximumFractionDigits:2});
+const fmtHours = n => (Math.round((Number(n) || 0) * 10) / 10).toLocaleString('zh-CN', {maximumFractionDigits:1});
+// 剩余学时按「每堂课平均时长」折算成还能上几节课
+function lessonsLeft(acc){
+  if (!acc) return 0;
+  const avg = acc.lessonCount > 0 ? (acc.usedHours * 60 / acc.lessonCount) : 0; // 平均时长（分钟）
+  if (!avg) return 0;
+  return Math.floor(acc.remainingHours * 60 / avg);
+}
 const levelLabel = v => (LEVELS.find(l => l.v === Number(v)) || {label:'未开始'}).label;
 const typeOf = id => COURT_TYPES.find(t => t.id === id) || COURT_TYPES[3];
 const statusLabel = id => (BOOKING_STATUS.find(s => s.id === id) || BOOKING_STATUS[0]).label;
@@ -71,7 +79,7 @@ function levelOptions(sel){
 function buildDemo(){
   const sid = n => (state.skills.find(s => s.name === n) || {}).id || '';
   const L = (id, date, time, kind, coach, duration, cost, bookingId, mood, notes, nextFocus, rows) => ({
-    id, date, time, kind, coach, duration, cost, bookingId, mood, notes, nextFocus,
+    id, date, time, kind, coach, duration, cost, bookingId, mood, notes, nextFocus, countHours:true,
     skills: rows.map(r => ({skillId:sid(r[0]), name:r[0], level:r[1], note:r[2] || ''})),
     createdAt:date + 'T' + time + ':00',
   });
@@ -204,12 +212,17 @@ function normalize(d){
     me:d.me || null,
     families:Array.isArray(d.families) ? d.families : [],
     summary:d.summary || null,
+    hours:d.hours || null,
     skills:Array.isArray(d.skills) ? d.skills : [],
     lessons:Array.isArray(d.lessons) ? d.lessons : [],
     bookings:Array.isArray(d.bookings) ? d.bookings : [],
     rackets:Array.isArray(d.rackets) ? d.rackets : [],
+    coachHours:Array.isArray(d.coachHours) ? d.coachHours : [],
   };
-  s.lessons.forEach(l => { if (!Array.isArray(l.skills)) l.skills = []; });
+  s.lessons.forEach(l => {
+    if (!Array.isArray(l.skills)) l.skills = [];
+    if (l.countHours === undefined) l.countHours = true; // 老备份默认计入学时
+  });
   return s;
 }
 
@@ -272,7 +285,7 @@ async function submitAuth(e){
 async function doLogout(){
   try { await apiFetch('/auth/logout', {method:'POST'}); } catch(e){}
   me = null; families = []; summary = null; familyView = '';
-  state = {version:1, demo:false, me:null, families:[], summary:null, skills:[], lessons:[], bookings:[], rackets:[]};
+  state = {version:1, demo:false, me:null, families:[], summary:null, hours:null, skills:[], lessons:[], bookings:[], rackets:[], coachHours:[]};
   applyRoleVisibility();
   renderAll();
   showAuth(false);
@@ -692,6 +705,66 @@ function renderRackets(){
   </article>`).join('');
 }
 
+/* ---------------- Render: class hours (per coach) ---------------- */
+function hoursCardHTML(acc, mine){
+  if (!acc) return '';
+  const total = num(acc.totalHours), used = num(acc.usedHours), left = num(acc.remainingHours);
+  const pct = total > 0 ? Math.min(100, Math.round(used / total * 100)) : 0;
+  const over = used > total;
+  const leftCls = over ? 'over' : (left <= 2 ? 'low' : 'ok');
+  const leftLabel = over ? '已超出' : '还能上';
+  const leftVal = over ? fmtHours(used - total) + ' 小时' : fmtHours(left) + ' 小时';
+  const est = !over && lessonsLeft(acc) ? `按每堂 ${fmtHours(used/acc.lessonCount)} 小时估算，约还能上 ${lessonsLeft(acc)} 节课` : '';
+  const who = mine ? '' : `<span class="hours-owner">${esc(acc.displayName || '家庭成员')}</span>`;
+  return `<div class="hours-card${mine ? ' mine' : ''}">
+    <div class="hours-top">
+      <div>
+        <div class="hours-name">🏸 ${esc(acc.coach || '未命名教练')}${who}${mine ? ' <span class="hours-self">我的</span>' : ''}</div>
+        <div class="hours-sub">${acc.lessonCount ? `已上 ${acc.lessonCount} 堂课 · 累计消耗 ${fmtHours(used)} 小时` : '还没有计入学时的课程'}${acc.note ? ' · ' + esc(acc.note) : ''}</div>
+      </div>
+      <div class="hours-remain ${leftCls}">
+        <span>${leftLabel}</span><b>${leftVal}</b>
+      </div>
+    </div>
+    <div class="hours-track"><i style="width:${pct}%"></i></div>
+    <div class="hours-figures">
+      <span>购买总学时 <b>${fmtHours(total)} h</b></span>
+      <span>已消耗 <b>${fmtHours(used)} h</b></span>
+      <span>剩余 <b>${fmtHours(left)} h</b></span>
+    </div>
+    ${est ? `<p class="hours-est">${est}</p>` : ''}
+    <div class="card-actions hours-edit">
+      <button class="btn tiny" data-act="edit-hours" data-id="${esc(acc.id)}">编辑</button>
+      <button class="btn tiny danger" data-act="del-hours" data-id="${esc(acc.id)}">删除</button>
+    </div>
+  </div>`;
+}
+function renderHours(){
+  const box = $('#hoursBody');
+  if (!box) return;
+  const h = state.hours || {};
+  const mine = Array.isArray(h.mine) ? h.mine : [];
+  const isSuperUser = isSuper();
+  let html = '';
+  if (mine.length){
+    html += `<div class="hours-family-head"><h3>我的教练学时</h3><span class="badge ghost">${mine.length} 个教练</span></div>`;
+    html += mine.map(a => hoursCardHTML(a, true)).join('');
+  } else {
+    html += emptyBox('还没有教练学时账户', '点右上角「添加教练学时」，按教练建立账户并填写购买的总学时。',
+      `<button class="btn primary" data-act="edit-hours" data-id="">＋ 添加教练学时</button>`);
+  }
+  // 超管可查看/代管当前范围内其他成员的账户
+  if (isSuperUser){
+    const others = (h.family || []).filter(a => a.userId !== me.id);
+    if (others.length){
+      html += `<div class="hours-family-head"><h3>家庭成员学时</h3><span class="badge ghost">${others.length} 个账户</span></div>`;
+      html += others.map(a => hoursCardHTML(a, false)).join('');
+    }
+  }
+  html += `<p class="hint" style="margin:16px 0 0">一个教练一个学时账户，按该教练名下的课程时长自动扣减；体验课始终不扣，自主练习等可在记课时取消「计入学时」勾选。修改总学时会立即重算剩余。</p>`;
+  box.innerHTML = html;
+}
+
 /* ---------------- Render: data ---------------- */
 function renderData(){
   if (!isSuper()) return;   // 普通成员没有这个页面
@@ -783,7 +856,7 @@ async function viewMembers(familyId, familyName){
 }
 function renderAll(){
   renderNavUser(); renderHeader(); renderConnection(); renderOverview();
-  renderLessons(); renderSkills(); renderCourts(); renderRackets(); renderData();
+  renderLessons(); renderSkills(); renderCourts(); renderRackets(); renderHours(); renderData();
 }
 function showView(v){
   if (!VIEWS.includes(v)) v = 'overview';
@@ -853,7 +926,8 @@ function recentVenues(){
 }
 function openLessonForm(id){
   const l = id ? state.lessons.find(x => x.id === id) : null;
-  const l2 = l || {date:todayStr(), time:'', kind:'私教课', coach:'', duration:60, cost:0, bookingId:'', mood:3, notes:'', nextFocus:'', skills:[]};
+  const l2 = l || {date:todayStr(), time:'', kind:'私教课', coach:'', duration:60, cost:0, bookingId:'', mood:3, notes:'', nextFocus:'', skills:[], countHours:true};
+  const countHours = l2.countHours !== false; // 老记录默认计入学时
   const bookingOpts = [{v:'', t:'不关联订场'}, ...sortedBookings().map(b => ({v:b.id, t:`${fmtDate(b.date)} · ${b.name}`}))];
   const body = `<div class="form-grid">
       ${fInput('上课日期','date',l2.date,{type:'date',required:true})}
@@ -863,6 +937,9 @@ function openLessonForm(id){
       ${fInput('时长（分钟）','duration',l2.duration,{type:'number',min:0})}
       ${fInput('课程费用（元）','cost',l2.cost,{type:'number',min:0,step:'0.01',placeholder:'私教课费用，自练填 0'})}
       ${fSelect('关联订场','bookingId',l2.bookingId,bookingOpts)}
+      <div class="f full"><label>学时扣减</label>
+        <label class="check-line"><input type="checkbox" name="countHours" id="countHoursBox" ${countHours && l2.kind !== '体验课' ? 'checked' : ''}>
+          <span>计入报班学时（按本课时长扣减对应教练的学时；体验课与自主练习不扣）</span></label></div>
     </div>
     <div class="form-section"><span>本次练习的技术大类与掌握度</span>
       <button type="button" class="btn tiny" data-act="add-skill-row">＋ 添加大类</button></div>
@@ -881,6 +958,11 @@ function openLessonForm(id){
     `<button type="button" class="btn" data-act="close-modal">取消</button><button type="submit" class="btn primary">${l ? '保存修改' : '记下这堂课'}</button>`);
   $('#activeForm').dataset.kind = 'lesson';
   $('#activeForm').dataset.id = id || '';
+  // 编辑体验课时初始化勾选框为禁用未选
+  if (l2.kind === '体验课'){
+    const cb = $('#countHoursBox');
+    if (cb){ cb.checked = false; cb.disabled = true; cb.closest('.check-line').style.opacity = '.55'; }
+  }
   if (!(l2.skills||[]).length) addSkillRow();
 }
 function addSkillRow(){
@@ -977,6 +1059,37 @@ function openRacketForm(id){
   $('#activeForm').dataset.id = id || '';
 }
 
+function knownCoaches(){
+  const set = new Set();
+  state.lessons.forEach(l => { const c = (l.coach || '').trim(); if (c && c !== '自主') set.add(c); });
+  state.hours && (state.hours.family || []).forEach(a => { if (a.coach) set.add(a.coach); });
+  return [...set];
+}
+function openHoursForm(id){
+  const h = state.hours || {};
+  const all = (h.family || []).concat(h.mine || []);
+  let acc = id ? all.find(a => a.id === id) : null;
+  // 超管从「家庭成员学时」进入编辑时，id 属于别人；普通成员编辑的一定是自己的
+  acc = acc || {};
+  const coachOpts = knownCoaches();
+  const coachField = coachOpts.length
+    ? `<div class="combo"><input class="input" name="coach" value="${esc(acc.coach || '')}" placeholder="如：王教练" required autocomplete="off" list="coachList">
+        <datalist id="coachList">${coachOpts.map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>`
+    : fInput('教练','coach',acc.coach,{required:true,placeholder:'如：王教练'});
+  const body = `<div class="form-grid">
+      <div class="f"><label>教练 <span class="req">*</span></label>${coachField}</div>
+      ${fInput('购买总学时（小时）','totalHours', acc.totalHours != null ? acc.totalHours : 0,
+        {type:'number',min:0,step:'0.5',required:true,placeholder:'如：20 表示买了 20 小时'})}
+      ${fArea('备注','note',acc.note,'如：2026 春季 20 节课包、有效期等')}
+    </div>
+    <p class="hint">一个教练对应一个学时账户。记课时按该教练名下的课程时长自动扣减；体验课始终不扣。当前已消耗 <b>${fmtHours(acc.usedHours)}</b> 小时，剩余 <b>${fmtHours(acc.remainingHours)}</b> 小时。</p>`;
+  openModal(id ? '编辑教练学时' : '添加教练学时', 'CLASS HOURS', body,
+    `<button type="button" class="btn" data-act="close-modal">取消</button><button type="submit" class="btn primary">保存</button>`);
+  $('#activeForm').dataset.kind = 'hours';
+  $('#activeForm').dataset.id = id || '';
+  $('#activeForm').dataset.userId = acc.userId || '';
+}
+
 /* ---------------- Form submit -> API ---------------- */
 async function handleSubmit(e){
   const form = e.target;
@@ -987,11 +1100,19 @@ async function handleSubmit(e){
   const kind = form.dataset.kind, id = form.dataset.id;
   let rec, resource, okMsg;
 
-  // 家庭 / 成员账号 / 密码不走记录接口，直接调管理接口
-  if (kind === 'family' || kind === 'member' || kind === 'password'){
+  // 家庭 / 成员账号 / 密码 / 学时不走记录接口，直接调管理接口
+  if (kind === 'family' || kind === 'member' || kind === 'password' || kind === 'hours'){
     submitting = true;
     try {
-      if (kind === 'family'){
+      if (kind === 'hours'){
+        await apiFetch('/hours', {method:'POST', body:JSON.stringify({
+          id:form.dataset.id || '', userId:form.dataset.userId || '',
+          coach:g('coach'), totalHours:num(g('totalHours')), note:g('note'),
+        })});
+        await refresh(true);
+        closeModal();
+        toast('教练学时已保存');
+      } else if (kind === 'family'){
         await apiFetch('/families', {method:'POST', body:JSON.stringify({name:g('name')})});
         await refresh(true);
         closeModal();
@@ -1025,7 +1146,8 @@ async function handleSubmit(e){
     }).filter(r => r.name);
     rec = {id:id || uid(), date:g('date'), time:g('time'), kind:g('kind'), coach:g('coach'),
       duration:num(g('duration')), cost:num(g('cost')), bookingId:g('bookingId'), mood:num(g('mood')) || 3,
-      notes:g('notes'), nextFocus:g('nextFocus'), skills:rows, createdAt:new Date().toISOString()};
+      notes:g('notes'), nextFocus:g('nextFocus'), skills:rows,
+      countHours:!!form.querySelector('[name="countHours"]').checked, createdAt:new Date().toISOString()};
     resource = 'lessons'; okMsg = id ? '课程记录已更新' : '这堂课已写入数据库';
   } else if (kind === 'booking'){
     const tsA = g('timeStart'), tsB = g('timeEnd');
@@ -1104,6 +1226,11 @@ document.addEventListener('click', async e => {
     case 'edit-skill': openSkillForm(id); break;
     case 'new-racket': openRacketForm(); break;
     case 'edit-racket': openRacketForm(id); break;
+    case 'edit-hours': openHoursForm(el.dataset.id || ''); break;
+    case 'del-hours':
+      if (confirm('确定删除这个教练的学时账户吗？已上的课程记录不受影响。'))
+        await commit(() => apiFetch('/hours?id=' + encodeURIComponent(id), {method:'DELETE'}), '学时账户已删除');
+      break;
     case 'close-modal': closeModal(); break;
     case 'add-skill-row': addSkillRow(); break;
     case 'del-skill-row': el.closest('[data-row]').remove(); break;
@@ -1163,6 +1290,15 @@ document.addEventListener('input', e => {
   if (e.target.id === 'racketSearch'){ filters.racket = e.target.value; renderRackets(); }
 });
 document.addEventListener('change', e => {
+  if (e.target.name === 'kind' && e.target.closest('#activeForm')){
+    const box = $('#countHoursBox');
+    if (box){
+      const isTrial = e.target.value === '体验课';
+      if (isTrial) box.checked = false;      // 体验课强制不计学时
+      box.disabled = isTrial;
+      box.closest('.check-line').style.opacity = isTrial ? '.55' : '1';
+    }
+  }
   if (e.target.name === 'type' && e.target.closest('#typeCards'))
     $$('#typeCards .radio-card').forEach(c => c.classList.toggle('checked', c.querySelector('input').checked));
   if (e.target.name === 'timeStart' || e.target.name === 'timeEnd'){
