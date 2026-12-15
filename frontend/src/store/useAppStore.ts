@@ -1,0 +1,429 @@
+import { create } from 'zustand'
+import * as api from '../api/client'
+import { setUnauthorizedHandler } from '../api/client'
+import type {
+  AppData,
+  Booking,
+  CoachHourAccount,
+  Filters,
+  Lesson,
+  ModalState,
+  Racket,
+  Skill,
+  User,
+} from '../types'
+import { todayStr, uid } from '../utils/format'
+import { buildDemo } from '../utils/demo'
+
+const emptyData = (): AppData => ({
+  version: 1,
+  demo: false,
+  me: null,
+  families: [],
+  summary: null,
+  hours: null,
+  skills: [],
+  lessons: [],
+  bookings: [],
+  rackets: [],
+  coachHours: [],
+})
+
+/** 后端返回的整包数据做一次规整，缺字段补默认值 */
+function normalize(d: Partial<AppData> | null | undefined): AppData {
+  const s: AppData = {
+    version: 1,
+    demo: false,
+    me: (d?.me as User | null) ?? null,
+    families: Array.isArray(d?.families) ? d.families : [],
+    summary: d?.summary ?? null,
+    hours: d?.hours ?? null,
+    skills: Array.isArray(d?.skills) ? d.skills : [],
+    lessons: Array.isArray(d?.lessons) ? d.lessons : [],
+    bookings: Array.isArray(d?.bookings) ? d.bookings : [],
+    rackets: Array.isArray(d?.rackets) ? d.rackets : [],
+    coachHours: Array.isArray(d?.coachHours) ? d.coachHours : [],
+  }
+  s.lessons.forEach((l) => {
+    if (!Array.isArray(l.skills)) l.skills = []
+    if (l.countHours === undefined) l.countHours = true // 老备份默认计入学时
+  })
+  return s
+}
+
+export type AuthMode = 'login' | 'setup' | null
+
+/** 提示条语义：成功/普通提示用深绿，失败用暗红（由 MUI Alert 的 severity 决定） */
+export type ToastSeverity = 'success' | 'info' | 'error'
+
+export interface ToastState {
+  msg: string
+  severity: ToastSeverity
+  /** 每次弹出递增，用于重置自动关闭计时 */
+  key: number
+}
+
+interface AppState {
+  /* 数据 */
+  data: AppData
+  /* 连接状态 */
+  online: boolean
+  lastError: string
+  dbInfo: string
+  countsText: string
+  appVersion: string
+  /* 会话 */
+  authMode: AuthMode
+  familyView: string
+  /* 过滤条件 */
+  filters: Filters
+  /* UI */
+  modal: ModalState | null
+  toast: ToastState | null
+  submitting: boolean
+  /* 写操作进行中（供提交按钮显示 loading，并防止重复提交） */
+  saving: boolean
+
+  /* ---------- 生命周期 ---------- */
+  init: () => Promise<void>
+  refresh: (quiet?: boolean) => Promise<boolean>
+  testConnection: (quiet?: boolean) => Promise<boolean>
+
+  /* ---------- 会话 ---------- */
+  submitAuth: (payload: {
+    username: string
+    password: string
+    displayName: string
+  }) => Promise<boolean>
+  doLogout: () => Promise<void>
+  switchFamily: (v: string) => Promise<void>
+
+  /* ---------- UI ---------- */
+  setFilter: <K extends keyof Filters>(key: K, value: Filters[K]) => void
+  openModal: (modal: ModalState) => void
+  closeModal: () => void
+  showToast: (msg: string, severity?: ToastSeverity) => void
+  dismissToast: () => void
+
+  /* ---------- 业务写入 ---------- */
+  commit: (task: () => Promise<unknown>, okMsg?: string) => Promise<boolean>
+  saveLesson: (rec: Lesson, id?: string) => Promise<boolean>
+  saveBooking: (rec: Booking, id?: string) => Promise<boolean>
+  saveRacket: (rec: Racket, id?: string) => Promise<boolean>
+  saveSkill: (rec: Skill, id?: string) => Promise<boolean>
+  removeRecord: (resource: string, id: string, okMsg?: string) => Promise<boolean>
+  saveHoursAccount: (payload: {
+    id: string
+    userId: string
+    coach: string
+    totalHours: number
+    note: string
+  }) => Promise<boolean>
+  removeHoursAccount: (id: string) => Promise<boolean>
+  createFamily: (name: string) => Promise<boolean>
+  createMember: (payload: {
+    familyId: string
+    username: string
+    displayName: string
+    password: string
+  }) => Promise<boolean>
+  removeFamily: (id: string) => Promise<boolean>
+  updatePassword: (oldPassword: string, newPassword: string) => Promise<boolean>
+
+  /* ---------- 备份 ---------- */
+  exportJSON: () => void
+  importJSON: (file: File) => Promise<void>
+  loadDemo: () => Promise<boolean>
+  clearAll: () => Promise<boolean>
+}
+
+let toastKey = 0
+
+export const useAppStore = create<AppState>((set, get) => ({
+  data: emptyData(),
+  online: false,
+  lastError: '',
+  dbInfo: '',
+  countsText: '',
+  appVersion: '',
+  authMode: null,
+  familyView: '',
+  filters: { lesson: '', skill: '', court: '', courtType: 'all', racket: '' },
+  modal: null,
+  toast: null,
+  submitting: false,
+  saving: false,
+
+  /* ---------------- 生命周期 ---------------- */
+
+  init: async () => {
+    try {
+      const status = await api.authStatus()
+      if (status.needSetup) {
+        set({ authMode: 'setup' })
+        return
+      }
+      if (!status.authed) {
+        set({ authMode: 'login' })
+        return
+      }
+      set({ authMode: null })
+      await get().testConnection(true)
+      await get().refresh(true)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '无法连接后端'
+      set({ lastError: message, online: false, authMode: 'login' })
+      get().showToast('无法连接后端：' + message, 'error')
+    }
+  },
+
+  refresh: async (quiet = false) => {
+    try {
+      const d = await api.fetchState(get().familyView)
+      set({ data: normalize(d), online: true, lastError: '' })
+      return true
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '读取失败'
+      set({ online: false, lastError: message })
+      if (!quiet) get().showToast('读取数据库失败：' + message, 'error')
+      return false
+    }
+  },
+
+  testConnection: async (quiet = false) => {
+    try {
+      const h = await api.health()
+      const counts = h.counts
+      set({
+        online: true,
+        lastError: '',
+        dbInfo: h.database || 'PostgreSQL',
+        appVersion: h.app_version || '',
+        countsText: counts
+          ? `课程 ${counts.lessons} · 订场 ${counts.bookings} · 动作 ${counts.skills}`
+          : '',
+      })
+      if (!quiet) get().showToast('已连上 PostgreSQL')
+      return true
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '连接失败'
+      set({ online: false, lastError: message })
+      if (!quiet) get().showToast('连接失败：' + message, 'error')
+      return false
+    }
+  },
+
+  /* ---------------- 会话 ---------------- */
+
+  submitAuth: async ({ username, password, displayName }) => {
+    const mode = get().authMode
+    set({ submitting: true })
+    try {
+      const payload = { username: username.trim(), password, displayName: displayName.trim() }
+      if (mode === 'setup') await api.setup(payload)
+      else await api.login({ username: payload.username, password })
+
+      set({ authMode: null, familyView: '' })
+      await get().refresh(true)
+      await get().testConnection(true)
+      get().showToast(mode === 'setup' ? '初始化完成，开始记录吧' : '欢迎回来')
+      return true
+    } catch (err) {
+      throw err
+    } finally {
+      set({ submitting: false })
+    }
+  },
+
+  doLogout: async () => {
+    try {
+      await api.logout()
+    } catch {
+      /* 即使后端登出失败，本地也要清空 */
+    }
+    set({
+      data: emptyData(),
+      authMode: 'login',
+      familyView: '',
+      modal: null,
+    })
+  },
+
+  switchFamily: async (v) => {
+    set({ familyView: v || '' })
+    await get().refresh(true)
+    const f = get().data.families.find((x) => x.id === v)
+    get().showToast(v ? `已切换到 ${f?.name || '所选家庭'}` : '显示全部家庭')
+  },
+
+  /* ---------------- UI ---------------- */
+
+  setFilter: (key, value) =>
+    set((s) => ({ filters: { ...s.filters, [key]: value } })),
+
+  openModal: (modal) => set({ modal }),
+  closeModal: () => set({ modal: null }),
+
+  showToast: (msg, severity = 'success') =>
+    set({ toast: { msg, severity, key: ++toastKey } }),
+  dismissToast: () => set({ toast: null }),
+
+  /* ---------------- 业务写入 ---------------- */
+
+  commit: async (task, okMsg) => {
+    if (get().saving) return false
+    set({ saving: true })
+    try {
+      await task()
+      await get().refresh(true)
+      if (okMsg) get().showToast(okMsg)
+      return true
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '操作失败'
+      set({ lastError: message, online: false })
+      get().showToast('操作失败：' + message, 'error')
+      return false
+    } finally {
+      set({ saving: false })
+    }
+  },
+
+  saveLesson: async (rec, id) => {
+    const ok = await get().commit(
+      () => api.writeRecord('lessons', { ...rec, id: id || rec.id || uid() }, id),
+      id ? '课程记录已更新' : '这堂课已写入数据库',
+    )
+    if (ok) get().closeModal()
+    return ok
+  },
+
+  saveBooking: async (rec, id) => {
+    const ok = await get().commit(
+      () => api.writeRecord('bookings', { ...rec, id: id || rec.id || uid() }, id),
+      id ? '订场记录已更新' : '订场已写入数据库',
+    )
+    if (ok) get().closeModal()
+    return ok
+  },
+
+  saveRacket: async (rec, id) => {
+    const ok = await get().commit(
+      () => api.writeRecord('rackets', { ...rec, id: id || rec.id || uid() }, id),
+      id ? '球拍记录已更新' : '球拍已写入数据库',
+    )
+    if (ok) get().closeModal()
+    return ok
+  },
+
+  saveSkill: async (rec, id) => {
+    const ok = await get().commit(
+      () => api.writeRecord('skills', { ...rec, id: id || rec.id || uid() }, id),
+      id ? '动作已更新' : '动作已添加',
+    )
+    if (ok) get().closeModal()
+    return ok
+  },
+
+  removeRecord: async (resource, id, okMsg = '已从数据库删除') =>
+    get().commit(() => api.deleteRecord(resource, id), okMsg),
+
+  saveHoursAccount: async (payload) => {
+    const ok = await get().commit(() => api.saveHours(payload), '教练学时已保存')
+    if (ok) get().closeModal()
+    return ok
+  },
+
+  removeHoursAccount: async (id) =>
+    get().commit(() => api.deleteHours(id), '学时账户已删除'),
+
+  createFamily: async (name) => {
+    const ok = await get().commit(() => api.createFamily(name), '家庭已创建')
+    if (ok) get().closeModal()
+    return ok
+  },
+
+  createMember: async (payload) => {
+    const ok = await get().commit(() => api.createUser(payload), '成员账号已创建')
+    if (ok) get().closeModal()
+    return ok
+  },
+
+  removeFamily: async (id) =>
+    get().commit(() => api.deleteFamily(id), '家庭已删除'),
+
+  updatePassword: async (oldPassword, newPassword) => {
+    const ok = await get().commit(
+      () => api.changePassword({ oldPassword, newPassword }),
+      '密码已更新',
+    )
+    if (ok) get().closeModal()
+    return ok
+  },
+
+  /* ---------------- 备份（只落文件，不写浏览器存储） ---------------- */
+
+  exportJSON: () => {
+    const blob = new Blob([JSON.stringify(get().data, null, 2)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = '网球课记-备份-' + todayStr() + '.json'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    get().showToast('已导出数据库内容')
+  },
+
+  importJSON: async (file) => {
+    try {
+      const text = await file.text()
+      const d = JSON.parse(text)
+      if (!d || !Array.isArray(d.lessons) || !Array.isArray(d.bookings) || !Array.isArray(d.skills)) {
+        throw new Error('文件格式不正确')
+      }
+      if (!window.confirm('导入会用文件内容覆盖数据库中的全部记录，确定继续吗？')) return
+      await get().commit(() => api.replaceState(normalize(d)), '导入成功，已写入数据库')
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '导入失败'
+      get().showToast('导入失败：' + message, 'error')
+    }
+  },
+
+  loadDemo: async () => {
+    const demo = buildDemo(get().data.skills)
+    return get().commit(() => api.replaceState(demo), '演示数据已写入数据库')
+  },
+
+  clearAll: async () => {
+    const { skills } = get().data
+    return get().commit(
+      () =>
+        api.replaceState({
+          version: 1,
+          demo: false,
+          skills,
+          lessons: [],
+          bookings: [],
+          rackets: [],
+        }),
+      '数据库记录已清空',
+    )
+  },
+}))
+
+/* 401 时把界面切回登录态 */
+setUnauthorizedHandler(() => {
+  useAppStore.setState({ authMode: 'login' })
+})
+
+/* ---------------- 常用派生数据 ---------------- */
+
+/** 家庭/我的学时账户集合 */
+export function useHoursAccounts(): {
+  mine: CoachHourAccount[]
+  family: CoachHourAccount[]
+} {
+  const hours = useAppStore((s) => s.data.hours)
+  return {
+    mine: Array.isArray(hours?.mine) ? hours.mine : [],
+    family: Array.isArray(hours?.family) ? hours.family : [],
+  }
+}

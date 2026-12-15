@@ -27,8 +27,9 @@
 |---|---|
 | 后端 | Go 1.20+，标准库 `net/http` |
 | 数据库 | PostgreSQL（`github.com/lib/pq`），建表语句内嵌 |
-| 前端 | 原生 HTML / CSS / JS，通过 `go:embed` 打进二进制 |
-| 部署 | Docker（官方 `alpine` + 预编译二进制，NAS 上无需 build） |
+| 前端 | React 19 + TypeScript + Vite 7（`frontend/`），组件与样式基于 **Material UI 9**（自定义品牌主题），状态用 Zustand |
+| 构建 | `vite build` 产物输出到 `web/dist/`，由 `go:embed` 打进二进制（vendor-react / vendor-mui / 业务代码分包） |
+| 部署 | Docker（多阶段构建：node 构建前端 → golang 构建二进制 → alpine 运行） |
 
 ## 目录结构
 
@@ -40,16 +41,83 @@
 ├── handlers.go        # 业务接口
 ├── models.go          # 数据结构
 ├── schema.sql         # 建表与幂等迁移（go:embed）
-├── web/               # 前端页面（go:embed）
-├── Dockerfile         # 多阶段构建（需要在本机构建镜像时用）
+├── Makefile           # install / web / build / run / dev / check / docker
+├── frontend/          # 前端工程（React + TS + Vite）
+│   ├── src/
+│   │   ├── api/       # 接口客户端（超时、401 统一处理）
+│   │   ├── components/# 布局与 UI 原子组件（Dialog 弹窗 / Snackbar 提示 / Panel / 表单控件…）
+│   │   ├── forms/     # 8 个业务表单弹窗
+│   │   ├── hooks/     # hash 路由、派生数据（掌握度、花费汇总）
+│   │   ├── store/     # Zustand 全局状态
+│   │   ├── styles/    # 页面级布局与卡片样式（品牌视觉部分，CSS 变量）
+│   │   ├── theme/     # MUI 主题：品牌令牌、组件覆盖、弹窗/提示过渡
+│   │   ├── types.ts   # 与 Go models.go 一一对应的类型
+│   │   └── views/     # 7 个页面视图
+│   └── vite.config.ts # 构建输出到 ../web/dist，dev 代理 /api → :8080
+├── web/               # 前端产物（go:embed）
+│   ├── dist/          #   Vite 构建产物 ← 实际提供服务的页面
+│   └── index.html     #   迁移前的原生页面（未构建前端时的兜底）
+├── Dockerfile         # 多阶段构建（node → golang → alpine）
 └── deploy/            # NAS 部署包：alpine + 预编译二进制，无需 build
 ```
+
+## 前端开发
+
+前端是独立的 Vite 工程，日常开发走 dev server + 代理，不需要每次都重新打包 Go。
+
+```bash
+cd frontend
+npm install
+npm run dev      # http://localhost:5173，/api 代理到本机 8080 的 Go 服务
+```
+
+改完前端后重新构建产物（Go 服务会把 `web/dist` 打进二进制）：
+
+```bash
+make web         # 等价于 cd frontend && npm run build
+make build       # 构建前端 + 编译 Go 二进制
+make run         # 构建前端后启动服务（:8080）
+make dev         # 同时起 vite dev server（:5173）和 Go 服务（:8080）
+make check       # 前端类型检查 + go vet
+```
+
+约定：
+
+- 页面路由用 hash（`#lessons`），与旧版一致，Go 侧不需要额外的 SPA 回退规则
+- 后端接口与字段名没有变化，前端只是换了实现方式，老书签与接口调用都不受影响
+- `web/index.html`、`web/app.js`、`web/styles.css` 是迁移前的原生版本，保留作为「还没跑过前端构建」时的兜底；正常运行时提供的是 `web/dist` 里的 React 页面
+
+## 主题与组件（MUI 9）
+
+品牌视觉（草地绿 / 羊皮纸 / 金线、衬线标题）统一收在 `frontend/src/theme/`：
+
+- `tokens.ts`：设计令牌（颜色、字体、缓动），`app.css` 的 `:root` 与它保持同一组取值
+- `index.ts`：`createTheme` —— palette / typography / shape 走品牌值，`components` 里逐个覆盖
+  MUI 组件的外观（Button、IconButton、TextField、Select、Dialog、Snackbar、Alert、
+  Tabs、ToggleButton、LinearProgress、Tooltip、Menu 等）
+- `transitions.tsx`：弹窗与提示的入场/退场过渡（淡入 + 轻微位移 + 微缩放，`cubic-bezier(.22,1,.36,1)`；
+  入场略慢、退场略快），通过 Dialog / Snackbar 的 `slots.transition` 注入
+
+使用边界：
+
+| 用 MUI | 保留自写样式（`styles/app.css`） |
+|---|---|
+| 全部交互与反馈：按钮、图标按钮、表单控件、下拉、弹窗、提示、页签、分段筛选、进度条 | 页面级排版与品牌装饰：Hero、球场纹样、各类卡片（课程 / 订场 / 球拍 / 学时）、面板、统计格、家庭列表 |
+
+新增交互组件时直接用 MUI 的 `Button / TextField / Select / Dialog / Snackbar…`，
+颜色字号由主题决定，不要另写一套按钮或输入框样式；只有需要新的品牌装饰时才往 `app.css` 里加。
+
+页签切换的过渡在 `App.tsx`：`<main key={view} className="view-enter">`，配合 `app.css` 里的
+`viewIn` 关键帧，并遵循 `prefers-reduced-motion`。
 
 ## 本地运行
 
 ```bash
 # 复制配置模板，填上数据库地址与账号
 cp .env.example .env
+
+# 首次需要先把前端构建出来（产物会被打进二进制）
+make web         # 或 cd frontend && npm install && npm run build
 
 go run . -ping    # 只读连接测试
 go run . -check   # 连通性 + 自动建表自检

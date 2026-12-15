@@ -1,0 +1,69 @@
+import { useMemo } from 'react'
+import { useAppStore } from '../store/useAppStore'
+import { num, sumCost } from '../utils/format'
+
+export interface SkillProgress {
+  history: Array<{ date: string; level: number }>
+  max: number
+  latest: number
+  count: number
+}
+
+/**
+ * 每个技术大类的掌握进度。
+ * 取历次课程中该大类的最高掌握度；老数据没有 skillId 时按名称匹配。
+ */
+export function useSkillProgressMap(): Map<string, SkillProgress> {
+  const skills = useAppStore((s) => s.data.skills)
+  const lessons = useAppStore((s) => s.data.lessons)
+
+  return useMemo(() => {
+    const map = new Map<string, SkillProgress>()
+    const byName = new Map<string, string>()
+    skills.forEach((s) => byName.set(s.name, s.id))
+
+    const ordered = [...lessons].sort((a, b) =>
+      (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')),
+    )
+
+    ordered.forEach((l) => {
+      ;(l.skills || []).forEach((ls) => {
+        const id = ls.skillId || byName.get(ls.name)
+        if (!id) return
+        const entry = map.get(id) || { history: [], max: 0, latest: 0, count: 0 }
+        const level = num(ls.level)
+        entry.history.push({ date: l.date, level })
+        entry.max = Math.max(entry.max, level)
+        entry.latest = level
+        entry.count += 1
+        map.set(id, entry)
+      })
+    })
+    return map
+  }, [skills, lessons])
+}
+
+export interface Costs {
+  bookingCost: number
+  lessonCost: number
+  racketCost: number
+  totalSpend: number
+}
+
+/** 花费汇总。金额一律按「分」做整数累加，避免浮点误差。 */
+export function useCosts(): Costs {
+  const bookings = useAppStore((s) => s.data.bookings)
+  const lessons = useAppStore((s) => s.data.lessons)
+  const rackets = useAppStore((s) => s.data.rackets)
+
+  return useMemo(() => {
+    const bookingCost = sumCost(
+      bookings.filter((b) => b.status !== 'cancelled').map((b) => b.cost),
+    )
+    const lessonCost = sumCost(lessons.map((l) => l.cost))
+    const racketCost = sumCost(rackets.map((r) => r.cost))
+    const totalSpend =
+      Math.round((bookingCost + lessonCost + racketCost) * 100) / 100
+    return { bookingCost, lessonCost, racketCost, totalSpend }
+  }, [bookings, lessons, rackets])
+}

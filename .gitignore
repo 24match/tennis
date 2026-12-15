@@ -19,6 +19,11 @@ deploy/*.zip
 *.test
 *.out
 
+# 前端依赖与缓存
+frontend/node_modules/
+frontend/.vite/
+frontend/tsconfig.tsbuildinfo
+
 # 数据备份（本地保留，不要提交）
 backup/
 .tmpq/

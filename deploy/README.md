@@ -12,7 +12,20 @@
 | 端口 | `8888` -> 容器内 `8080` |
 | 重启策略 | 除非手动停止，始终重启 |
 | 访问地址 | http://192.168.1.121:8888 |
+| 实际运行架构 | linux/amd64（arm64 二进制备用） |
 | 数据库 | NAS 上的 `pg-rag18` 容器（PostgreSQL 18.6），库 `tennis_journal` |
+| 应用版本 | `v2026.12.15.4`（前端已 React 19 + TypeScript + Material UI 9） |
+
+### 本次发布（2026-12-15）
+
+前端从原生 HTML/CSS/JS 工程化为 React 19 + TypeScript + Vite 工程，并引入 Material UI 9 品牌主题：
+
+- 页面与交互全部 React 组件化；原有的草地绿 / 羊皮纸 / 金线视觉与 7 个页签、8 个表单弹窗保持不变
+- 弹窗改为 MUI Dialog + 自定义入场/退场过渡；提示改为 Snackbar + Alert（成功/失败有语义色）；页签切换加淡入过渡
+- 二进制体积：amd64 7.72 MB、arm64 7.34 MB（`go:embed` 已内嵌 `web/dist`）
+- 发布记录：12-15 多次上线——先 React+MUI 工程化版（v2026.12.15.2），随后修复下拉标签重叠、9 处删除确认改 MUI 弹窗、图标按钮加 Tooltip（v2026.12.15.3）；接着完成优先替换（LinearProgress/Autocomplete/Divider）、订场弹窗提示重叠修复、提交按钮 loading 与防重复点击、散落 badge/tag/chip 统一为 MUI Chip（v2026.12.15.4）；均上传双架构二进制并重启容器，health 与资源 hash 核对通过
+
+升级步骤见第 6 节：**只需替换 `bin/` 里的两个二进制并重启容器**，数据库与 `.env` 都不用动。前端产物已打进二进制，不需要在 NAS 上传 `web/dist`。
 
 ## 1. 上传文件
 
@@ -77,8 +90,8 @@ docker compose up -d --build
 curl http://192.168.1.121:8888/api/health
 ```
 
-正常的返回里 `status` 为 `ok`，`database` 显示 PostgreSQL 18.6 (Debian)，`counts` 是各表行数。
-页面地址：`http://192.168.1.121:8888`，包含总览、课程、技术大类、订场、球拍与花费、数据六个页签。
+正常的返回里 `status` 为 `ok`，`database` 显示 PostgreSQL 18.6 (Debian)，`counts` 是各表行数，`app_version` 为当前版本。
+页面地址：`http://192.168.1.121:8888`，包含总览、课程手记、动作进度、订场记录、球拍与花费、学时账户、数据与连接共七个页签（「数据与连接」仅超级管理员可见）。
 
 ## 5. 常见问题
 
@@ -94,7 +107,8 @@ curl http://192.168.1.121:8888/api/health
 
 - 记录全在 PostgreSQL 里，容器可以随意重建、升级
 - 备份用页面「数据与连接 → 导出 JSON」（仅超级管理员可见），或在 NAS 上执行 `pg_dump tennis_journal`
-- 升级：替换 `bin/` 里的二进制后重启容器；走 Dockerfile 的方式则重新 `docker compose up -d --build`
+- 升级：替换 `bin/` 里的两个二进制后重启容器（前端已打进二进制，不用传 `web/dist`）；走 Dockerfile 的方式则重新 `docker compose up -d --build`
+- 升级后确认：`curl http://192.168.1.121:8888/api/health` 的 `app_version` 与页面右下角版本号一致
 
 ## 7. 账号角色
 

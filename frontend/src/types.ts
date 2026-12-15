@@ -1,0 +1,188 @@
+/**
+ * 与 Go 后端 models.go 中的结构一一对应。
+ * 字段的 JSON 标签即接口返回的键名。
+ */
+
+export interface User {
+  id: string
+  username: string
+  displayName: string
+  role: 'super' | 'member'
+  familyId: string
+  familyName: string
+  totalHours: number
+}
+
+export interface Family {
+  id: string
+  name: string
+  members?: number
+}
+
+export interface Totals {
+  lessons: number
+  bookings: number
+  rackets: number
+  minutes: number
+  bookingCost: number
+  lessonCost: number
+  racketCost: number
+  spend: number
+}
+
+export interface Summary {
+  scope: 'own' | 'family' | 'all'
+  scopeLabel: string
+  familyId: string
+  familyName: string
+  members: number
+  mine: Totals
+  familyTotals: Totals
+}
+
+export interface CoachHourAccount {
+  id: string
+  userId?: string
+  familyId?: string
+  coach: string
+  totalHours: number
+  note: string
+  createdAt: string
+  displayName: string
+  usedHours: number
+  remainingHours: number
+  lessonCount: number
+}
+
+export interface HoursSummary {
+  mine: CoachHourAccount[]
+  family: CoachHourAccount[]
+}
+
+export interface Skill {
+  id: string
+  name: string
+  category: string
+  target: number
+  note: string
+  order: number
+}
+
+export interface LessonSkill {
+  skillId: string
+  name: string
+  level: number
+  note: string
+}
+
+export interface Lesson {
+  id: string
+  date: string
+  time: string
+  kind: string
+  coach: string
+  duration: number
+  cost: number
+  bookingId: string
+  mood: number
+  notes: string
+  nextFocus: string
+  skills: LessonSkill[]
+  countHours: boolean
+  createdAt: string
+  familyId?: string
+  userId?: string
+  owner?: string
+}
+
+export interface Booking {
+  id: string
+  date: string
+  name: string
+  type: string
+  surface: string
+  city: string
+  address: string
+  mapUrl: string
+  timeSlot: string
+  duration: number
+  cost: number
+  status: string
+  partners: string
+  notes: string
+  createdAt: string
+  familyId?: string
+  userId?: string
+  owner?: string
+}
+
+export interface Racket {
+  id: string
+  buyDate: string
+  brand: string
+  model: string
+  cost: number
+  shop: string
+  strings: string
+  notes: string
+  createdAt: string
+  familyId?: string
+  userId?: string
+  owner?: string
+}
+
+/** /api/state 返回的整包数据 */
+export interface AppData {
+  version: number
+  demo: boolean
+  me: User | null
+  families: Family[]
+  summary: Summary | null
+  hours: HoursSummary | null
+  skills: Skill[]
+  lessons: Lesson[]
+  bookings: Booking[]
+  rackets: Racket[]
+  coachHours: CoachHourAccount[]
+}
+
+export interface Filters {
+  lesson: string
+  skill: string
+  court: string
+  courtType: string
+  racket: string
+}
+
+/** 弹窗类型：由 kind 决定渲染哪个表单组件 */
+export type ModalKind =
+  | 'lesson'
+  | 'booking'
+  | 'skill'
+  | 'racket'
+  | 'hours'
+  | 'family'
+  | 'member'
+  | 'password'
+  | 'members'
+
+export interface ModalState {
+  kind: ModalKind
+  /** 编辑时的主键；新建时为空 */
+  id?: string
+  /** 「成员列表」弹窗专用 */
+  familyId?: string
+  familyName?: string
+}
+
+export interface HealthInfo {
+  database?: string
+  app_version?: string
+  counts?: { lessons: number; bookings: number; skills: number }
+}
+
+export interface AuthStatus {
+  needSetup: boolean
+  authed: boolean
+  me: User | null
+}

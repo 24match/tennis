@@ -8,3 +8,8 @@ tennis-journal
 .env
 .env.*
 !/.env.docker.example
+
+# 前端：容器内会重新 npm ci + 构建，不要把宿主机的依赖与旧产物带进去
+frontend/node_modules
+frontend/dist
+web/dist

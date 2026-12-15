@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>登录页风格提案 · 网球课记</title>
+<style>
+:root{
+  --grass-deep:#0c3b26;
+  --grass:#155a38;
+  --grass-mid:#1f6b43;
+  --grass-soft:#e3ecdf;
+  --purple:#4a2b4f;
+  --cream:#f6f1e3;
+  --paper:#fffdf6;
+  --ivory:#f0e8d3;
+  --gold:#b18b3f;
+  --gold-soft:#d8c393;
+  --ink:#26342b;
+  --ink-soft:#63705f;
+  --line:#d9cfb6;
+  --line-soft:#e8e0cc;
+  --red:#9c4438;
+  --serif:"Iowan Old Style","Baskerville","Palatino Linotype","Georgia","Songti SC","STSong","Noto Serif CJK SC",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#e7e0cd;color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.65;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p{margin:0}
+button{font-family:inherit;cursor:pointer}
+
+/* ---------- 样张外框 ---------- */
+.study-head{max-width:1200px;margin:0 auto;padding:54px 28px 20px}
+.kicker{font-family:var(--serif);font-size:10px;letter-spacing:.3em;color:var(--gold);margin-bottom:12px}
+.study-head h1{font-family:var(--serif);font-size:34px;font-weight:600;letter-spacing:.04em;color:var(--grass-deep)}
+.study-head .lede{color:var(--ink-soft);font-size:13px;max-width:640px;margin-top:10px;line-height:1.85}
+.jump{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.jump button{
+  border:1px solid var(--line);background:rgba(255,253,246,.7);color:var(--ink-soft);
+  padding:6px 12px;font-size:12px;border-radius:3px;letter-spacing:.06em;
+}
+.jump button:hover{border-color:var(--grass);color:var(--grass-deep);background:var(--paper)}
+
+.entry{max-width:1200px;margin:0 auto;padding:26px 28px 8px}
+.entry-meta{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding-bottom:12px;border-bottom:1px solid rgba(177,139,63,.35)}
+.entry-meta .no{font-family:var(--serif);font-size:11px;letter-spacing:.2em;color:var(--gold)}
+.entry-meta h2{font-family:var(--serif);font-size:22px;font-weight:600;color:var(--grass-deep);letter-spacing:.06em;margin-top:2px}
+.entry-meta .note{color:var(--ink-soft);font-size:12px;margin-top:6px;max-width:720px;line-height:1.7}
+.entry-meta .note b{color:var(--grass-deep);font-weight:600}
+.solo-btn{
+  border:1px solid var(--line);background:transparent;color:var(--ink-soft);
+  padding:6px 12px;font-size:11.5px;border-radius:2px;letter-spacing:.08em;white-space:nowrap;flex:0 0 auto;
+}
+.solo-btn:hover{border-color:var(--grass);color:var(--grass-deep);background:var(--paper)}
+
+.frame{
+  height:560px;margin:16px 0 10px;overflow:hidden;position:relative;
+  border:1px solid rgba(12,59,38,.22);box-shadow:0 16px 40px rgba(35,48,36,.13);background:var(--paper);
+}
+.frame > .scene{position:absolute;inset:0}
+.entry.solo{position:fixed;inset:0;z-index:900;max-width:none;margin:0;padding:0;background:#e7e0cd}
+.entry.solo .entry-meta{display:none}
+.entry.solo .frame{height:100vh;margin:0;border:0;box-shadow:none}
+.solo-close{display:none}
+.entry.solo .solo-close{
+  display:block;position:absolute;right:18px;top:14px;z-index:20;
+  background:rgba(255,253,246,.9);border:1px solid var(--line);border-radius:2px;
+  font-size:11.5px;color:var(--ink-soft);padding:6px 12px;letter-spacing:.08em;
+}
+body.locked{overflow:hidden}
+
+/* 通用表单件 */
+.lb{display:block;margin-bottom:14px}
+.lb span{display:block;font-size:10.5px;letter-spacing:.16em;color:var(--ink-soft);margin-bottom:6px;text-transform:uppercase}
+.lb input{
+  width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:2px;
+  background:#fffef9;font-family:inherit;font-size:13px;color:var(--ink);outline:none;
+}
+.lb input:focus{border-color:var(--grass);box-shadow:0 0 0 3px rgba(21,90,56,.09)}
+.lb input::placeholder{color:#a8ad9f}
+
+/* ============================================================
+   01 对开邀请函
+   ============================================================ */
+.v1{display:grid;grid-template-columns:1.05fr 1fr;height:100%}
+.v1-left{
+  position:relative;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  padding:0 clamp(38px,5vw,74px);color:#f8f3e4;
+  background:
+    radial-gradient(ellipse at 40% 0%,rgba(255,255,255,.10),transparent 60%),
+    linear-gradient(180deg,rgba(6,36,22,.15),rgba(6,36,22,.55)),
+    repeating-linear-gradient(94deg,#1c633d 0 62px,#195a37 62px 124px,#206a43 124px 186px,#195a37 186px 248px);
+}
+.v1-left::after{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(90deg,#f3e6bd,var(--gold-soft))}
+.v1-crest{width:76px;height:76px;color:#eee3c2;opacity:.92;margin-bottom:22px}
+.v1-crest svg{width:100%;height:100%}
+.v1-eyebrow{font-family:var(--serif);font-size:9.5px;letter-spacing:.3em;color:#d9c893;text-transform:uppercase}
+.v1-title{font-family:var(--serif);font-size:40px;font-weight:600;letter-spacing:.1em;color:#fffaf0;margin:10px 0 12px;line-height:1.15}
+.v1-quote{font-family:var(--serif);font-size:14px;letter-spacing:.16em;color:#e6dcc0;line-height:2}
+.v1-rule{width:56px;height:1px;background:var(--gold-soft);opacity:.7;margin:26px 0 14px}
+.v1-est{font-family:var(--serif);font-size:9.5px;letter-spacing:.24em;color:#cdbf9a}
+.v1-right{display:flex;align-items:center;justify-content:center;padding:0 clamp(30px,4vw,56px);background:var(--paper);position:relative}
+.v1-right::before{content:"";position:absolute;inset:14px;border:1px solid var(--line-soft);pointer-events:none}
+.v1-form{width:100%;max-width:326px;position:relative}
+.v1-form h3{font-family:var(--serif);font-size:24px;font-weight:600;color:var(--grass-deep);letter-spacing:.1em}
+.v1-form .sub{font-size:12px;color:var(--ink-soft);margin:7px 0 26px;line-height:1.7}
+.v1-btn{
+  width:100%;padding:11px;background:var(--grass-deep);color:#fffaf0;border:1px solid var(--grass-deep);
+  font-size:13px;letter-spacing:.24em;border-radius:2px;margin-top:8px;
+}
+.v1-btn:hover{background:var(--grass)}
+.v1-hint{font-size:11px;color:var(--ink-soft);margin-top:16px;text-align:center;line-height:1.7}
+
+/* ============================================================
+   02 球场平面
+   ============================================================ */
+.v2{position:relative;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 50% 10%,#1f6b43,#155a38 55%,#0c3b26 100%)}
+.v2-lines{position:absolute;inset:0;width:100%;height:100%;opacity:.42}
+.v2-glow{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,rgba(255,255,255,.14),transparent 55%);pointer-events:none}
+.v2-card{
+  position:relative;width:372px;background:rgba(255,253,246,.96);border:1px solid var(--gold-soft);
+  padding:28px 30px 24px;box-shadow:0 26px 60px rgba(4,22,14,.45);
+}
+.v2-card::before{content:"";position:absolute;inset:5px;border:1px solid rgba(217,207,182,.75);pointer-events:none}
+.v2-badge{
+  position:absolute;right:-1px;top:-1px;background:var(--grass-deep);color:#e8dcb8;
+  font-family:var(--serif);font-size:8.5px;letter-spacing:.22em;padding:5px 11px;
+}
+.v2-card h3{font-family:var(--serif);font-size:22px;font-weight:600;color:var(--grass-deep);letter-spacing:.14em;text-align:center}
+.v2-card .sub{text-align:center;font-size:11.5px;color:var(--ink-soft);margin:6px 0 22px}
+.v2-meta{display:flex;justify-content:center;gap:0;margin-top:20px;border-top:1px solid var(--line-soft);padding-top:12px}
+.v2-meta div{flex:1;text-align:center;border-right:1px solid var(--line-soft)}
+.v2-meta div:last-child{border-right:0}
+.v2-meta b{display:block;font-family:var(--serif);font-size:15px;color:var(--grass-deep)}
+.v2-meta span{font-size:9px;letter-spacing:.12em;color:var(--ink-soft)}
+.v2-btn{
+  width:100%;padding:11px;background:transparent;border:1px solid var(--grass-deep);color:var(--grass-deep);
+  font-size:12.5px;letter-spacing:.24em;border-radius:2px;margin-top:6px;
+}
+.v2-btn:hover{background:var(--grass-deep);color:#fffaf0}
+
+/* ============================================================
+   03 手账扉页
+   ============================================================ */
+.v3{height:100%;display:grid;grid-template-columns:96px 1fr;background:var(--cream);position:relative;overflow:hidden}
+.v3-spine{
+  position:relative;background:linear-gradient(90deg,#e0d3b4,#efe7d1 60%,#f4eedb);
+  border-right:1px solid #dfd2b6;
+  display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:34px 0;
+}
+.v3-spine::before{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;background:var(--grass-deep);opacity:.85}
+.v3-hole{width:13px;height:13px;border-radius:50%;background:#e7dcc2;border:1px solid #cdbf9e;box-shadow:inset 0 1px 2px rgba(90,75,40,.35)}
+.v3-page{
+  position:relative;padding:46px 46px 0 54px;background:
+    repeating-linear-gradient(180deg,transparent 0 33px,rgba(180,164,128,.26) 33px 34px);
+}
+.v3-page::before{content:"";position:absolute;left:34px;top:0;bottom:0;width:1px;background:rgba(156,68,56,.3)}
+.v3-head{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:9px;margin-bottom:6px;position:relative;background:var(--cream)}
+.v3-head .t{font-family:var(--serif);font-size:15px;letter-spacing:.2em;color:var(--grass-deep)}
+.v3-head .d{font-family:var(--serif);font-style:italic;font-size:12px;color:var(--ink-soft);letter-spacing:.06em}
+.v3-body{display:grid;grid-template-columns:1.35fr 1fr;gap:44px;padding-top:16px;position:relative}
+.v3-col h4{font-family:var(--serif);font-size:10px;letter-spacing:.24em;color:var(--gold);margin:0 0 16px;font-weight:400}
+.v3-field{display:grid;grid-template-columns:64px 1fr;align-items:baseline;gap:10px;margin-bottom:19px}
+.v3-field span{font-size:11px;letter-spacing:.14em;color:var(--ink-soft)}
+.v3-field input{
+  border:0;border-bottom:1px solid rgba(100,110,90,.45);background:transparent;font-family:var(--serif);
+  font-size:14px;color:var(--grass-deep);padding:2px 2px 3px;outline:none;width:100%;border-radius:0;
+}
+.v3-field input:focus{border-bottom-color:var(--grass);background:rgba(21,90,56,.05)}
+.v3-btn{
+  border:1px solid var(--ink);background:transparent;color:var(--ink);padding:9px 26px;
+  font-family:var(--serif);font-size:12px;letter-spacing:.3em;
+}
+.v3-btn:hover{background:var(--grass-deep);border-color:var(--grass-deep);color:#f8f3e4}
+.v3-side{border-left:1px dashed rgba(120,110,80,.35);padding-left:26px}
+.v3-stamp{
+  width:96px;height:96px;border:1.5px solid rgba(156,68,56,.55);border-radius:50%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  transform:rotate(-9deg);color:rgba(156,68,56,.72);font-family:var(--serif);
+  font-size:9px;letter-spacing:.16em;text-align:center;margin-bottom:20px;
+}
+.v3-stamp b{font-size:15px;letter-spacing:.1em}
+.v3-note{font-family:var(--serif);font-size:11.5px;color:var(--ink-soft);line-height:2.1;letter-spacing:.03em}
+
+/* ============================================================
+   04 杂志封面
+   ============================================================ */
+.v4{height:100%;background:var(--cream);position:relative;padding:44px 52px 40px;display:flex;flex-direction:column;overflow:hidden}
+.v4-top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid var(--ink);padding-bottom:14px}
+.v4-masthead{font-family:var(--serif);font-size:64px;font-weight:600;line-height:.92;letter-spacing:.14em;color:var(--grass-deep)}
+.v4-issue{font-family:var(--serif);font-size:9px;letter-spacing:.26em;color:var(--gold);text-align:right;line-height:2.1}
+.v4-sub-rule{height:3px;background:var(--ink);margin-top:4px}
+.v4-mid{flex:1;display:grid;grid-template-columns:1fr 400px;gap:60px;align-items:center;padding:26px 0}
+.v4-lead{font-family:var(--serif);font-size:18px;line-height:2.05;color:var(--ink);max-width:420px;letter-spacing:.05em}
+.v4-lead em{color:var(--gold);font-style:normal}
+.v4-index{margin-top:26px;display:grid;grid-template-columns:1fr 1fr;gap:4px 22px;max-width:400px}
+.v4-index div{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-soft);border-bottom:1px dotted rgba(120,110,80,.35);padding:5px 0}
+.v4-index b{font-family:var(--serif);color:var(--grass-deep);font-weight:400}
+.v4-card{
+  background:var(--paper);border:1px dashed rgba(120,110,80,.55);padding:24px 26px 20px;
+  transform:rotate(-1.4deg);box-shadow:0 14px 30px rgba(35,48,36,.13);position:relative;
+}
+.v4-card::after{content:"SUBSCRIBE / 订阅";position:absolute;left:26px;top:-9px;background:var(--paper);padding:0 8px;
+  font-family:var(--serif);font-size:9px;letter-spacing:.26em;color:var(--gold)}
+.v4-card h3{font-family:var(--serif);font-size:20px;color:var(--grass-deep);letter-spacing:.12em;margin-bottom:16px}
+.v4-btn{
+  width:100%;padding:10px;background:var(--ink);color:#fbf7ea;border:0;font-size:11.5px;letter-spacing:.26em;margin-top:6px;
+}
+.v4-btn:hover{background:var(--grass-deep)}
+.v4-foot{display:flex;justify-content:space-between;border-top:1px solid var(--ink);padding-top:10px;
+  font-family:var(--serif);font-size:8.5px;letter-spacing:.24em;color:var(--ink-soft)}
+
+/* ============================================================
+   05 静奢极简
+   ============================================================ */
+.v5{height:100%;background:#fffdf8;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+.v5::before{content:"";position:absolute;inset:26px;border:1px solid rgba(12,59,38,.06)}
+.v5-inner{width:290px;text-align:center}
+.v5-mark{width:38px;height:38px;margin:0 auto 34px;color:var(--grass);opacity:.55}
+.v5-mark svg{width:100%;height:100%}
+.v5-name{font-family:var(--serif);font-size:15px;letter-spacing:.44em;color:var(--grass-deep);text-indent:.44em}
+.v5-latin{font-family:var(--serif);font-size:8px;letter-spacing:.34em;color:#b3ac95;margin-top:7px;text-indent:.34em}
+.v5-rule{width:26px;height:1px;background:var(--gold);opacity:.65;margin:26px auto 30px}
+.v5-inner .lb{margin-bottom:26px;text-align:left}
+.v5-inner .lb span{font-size:8.5px;letter-spacing:.24em;color:#b3ac95}
+.v5-inner .lb input{border:0;border-bottom:1px solid #ded5bd;border-radius:0;background:transparent;padding:6px 0;font-size:13px;text-align:center;color:var(--grass-deep)}
+.v5-inner .lb input:focus{box-shadow:none;border-bottom-color:var(--grass)}
+.v5-btn{
+  width:100%;padding:11px;background:transparent;border:1px solid rgba(12,59,38,.4);color:var(--grass-deep);
+  font-size:10.5px;letter-spacing:.44em;text-indent:.44em;margin-top:10px;
+}
+.v5-btn:hover{background:var(--grass-deep);color:#fffdf8}
+.v5-foot{margin-top:34px;font-size:9.5px;letter-spacing:.16em;color:#b3ac95}
+
+/* ============================================================
+   06 夜场
+   ============================================================ */
+.v6{height:100%;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;
+  background:radial-gradient(ellipse at 50% -8%,#1d5a3c 0%,#0d3324 42%,#061410 100%)}
+.v6-lines{position:absolute;inset:0;width:100%;height:100%;opacity:.16}
+.v6-spot{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 18%,rgba(198,226,190,.16),transparent 52%);pointer-events:none}
+.v6-card{
+  position:relative;width:360px;padding:34px 32px 28px;
+  background:linear-gradient(180deg,rgba(255,253,246,.055),rgba(255,253,246,.02));
+  border:1px solid rgba(216,195,147,.34);backdrop-filter:blur(6px);
+}
+.v6-card::before{content:"";position:absolute;inset:6px;border:1px solid rgba(216,195,147,.14);pointer-events:none}
+.v6-crest{width:54px;height:54px;margin:0 auto 16px;color:var(--gold-soft);opacity:.85}
+.v6-crest svg{width:100%;height:100%}
+.v6-card h3{font-family:var(--serif);font-size:23px;font-weight:600;color:#f8f3e4;letter-spacing:.16em;text-align:center}
+.v6-card .sub{text-align:center;font-size:11px;letter-spacing:.1em;color:#9db3a2;margin:8px 0 26px}
+.v6-card .lb span{color:#8ba595}
+.v6-card .lb input{background:rgba(255,255,255,.045);border-color:rgba(216,195,147,.22);color:#f0ead8}
+.v6-card .lb input::placeholder{color:#6d8577}
+.v6-card .lb input:focus{border-color:var(--gold-soft);box-shadow:0 0 0 3px rgba(216,195,147,.12)}
+.v6-btn{
+  width:100%;padding:11px;background:var(--gold-soft);border:0;color:#0c2818;
+  font-size:11.5px;letter-spacing:.28em;margin-top:8px;border-radius:2px;
+}
+.v6-btn:hover{background:#f3e6bd}
+.v6-hint{text-align:center;font-size:10.5px;color:#7d9487;margin-top:16px;letter-spacing:.06em}
+
+/* ---------- 页脚 ---------- */
+.study-foot{max-width:1200px;margin:40px auto 70px;padding:0 28px;color:var(--ink-soft);font-size:12px;line-height:2}
+.study-foot b{color:var(--grass-deep)}
+
+@media (max-width:900px){
+  .frame{height:640px}
+  .v1{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .v1-left{padding:32px 28px 26px;align-items:center;text-align:center}
+  .v1-rule{margin:18px auto 12px}
+  .v1-title{font-size:30px}
+  .v4-mid{grid-template-columns:1fr}
+  .v4-masthead{font-size:44px}
+  .v3-body{grid-template-columns:1fr;gap:20px}
+  .v3-side{border-left:0;padding-left:0;border-top:1px dashed rgba(120,110,80,.35);padding-top:16px}
+  .v3-stamp{display:none}
+}
+</style>
+</head>
+<body>
+
+<header class="study-head">
+  <p class="kicker">LOGIN PAGE · STYLE STUDY · 06 DIRECTIONS</p>
+  <h1>登录页的六种入口感</h1>
+  <p class="lede">同一套温网草地绿 + 金线的调色板，六种不同的"打开方式"。表单项、文案、校验逻辑都不用动，只换容器与排版。喜欢哪一版，告诉我编号，我直接落到 <code>index.html</code> / <code>styles.css</code>。</p>
+  <nav class="jump">
+    <button data-go="s1">01 对开邀请函</button>
+    <button data-go="s2">02 球场平面</button>
+    <button data-go="s3">03 手账扉页</button>
+    <button data-go="s4">04 杂志封面</button>
+    <button data-go="s5">05 静奢极简</button>
+    <button data-go="s6">06 夜场</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- 01 -->
+<section class="entry" id="s1">
+  <div class="entry-meta">
+    <div>
+      <p class="no">DIRECTION 01</p>
+      <h2>对开邀请函</h2>
+      <p class="note">左半是草地绿的"俱乐部"面，放盾徽、刊头与题记；右半是纸面表单。<b>最稳、最像实体入会函</b>，气质与现有的封面、卡片一脉相承，改造成本最低。</p>
+    </div>
+    <button class="solo-btn">全屏查看</button>
+  </div>
+  <div class="frame">
+    <div class="scene v1">
+      <div class="v1-left">
+        <div class="v1-crest">
+          <svg viewBox="0 0 96 96" fill="none">
+            <circle cx="48" cy="48" r="44" stroke="currentColor" stroke-width="1.2"/>
+            <circle cx="48" cy="48" r="38" stroke="currentColor" stroke-width="0.7" opacity=".65"/>
+            <circle cx="48" cy="48" r="27" stroke="currentColor" stroke-width="1.1" opacity=".9"/>
+            <path d="M31 22c11 8 11 44 0 52M65 22c-11 8-11 44 0 52" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <p class="v1-eyebrow">The Grass Court Notebook</p>
+        <p class="v1-title">网球课记</p>
+        <p class="v1-quote">每一次挥拍，<br>都值得被记下。</p>
+        <div class="v1-rule"></div>
+        <p class="v1-est">EST. 2026 &nbsp;·&nbsp; MEMBERS ONLY</p>
+      </div>
+      <div class="v1-right">
+        <form class="v1-form" onsubmit="return false">
+          <h3>登录</h3>
+          <p class="sub">记录属于你自己，也属于你的家庭。</p>
+          <label class="lb"><span>用户名</span><input placeholder="字母或数字"></label>
+          <label class="lb"><span>密码</span><input type="password" placeholder="至少 6 位"></label>
+          <button class="v1-btn">登 录</button>
+          <p class="v1-hint">首次使用会引导你创建超级管理员账号。</p>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 02 -->
+<section class="entry" id="s2">
+  <div class="entry-meta">
+    <div>
+      <p class="no">DIRECTION 02</p>
+      <h2>球场平面</h2>
+      <p class="note">整屏铺一张线性球场，登录卡像一张<b>记分卡被钉在发球区中央</b>。场地白线天然成为视觉栅格，主题表达最直白；注意卡片要留足对比度。</p>
+    </div>
+    <button class="solo-btn">全屏查看</button>
+  </div>
+  <div class="frame">
+    <div class="scene v2">
+      <svg class="v2-lines" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMid slice" fill="none" stroke="#f4eddb" stroke-width="2">
+        <rect x="60" y="-220" width="1080" height="748"/>
+        <rect x="140" y="-220" width="920" height="748"/>
+        <line x1="60" y1="520" x2="1140" y2="520"/>
+        <line x1="140" y1="0" x2="1060" y2="0"/>
+        <line x1="140" y1="298" x2="1060" y2="298"/>
+        <line x1="600" y1="40" x2="600" y2="298"/>
+        <line x1="60" y1="40" x2="1140" y2="40"/>
+        <line x1="60" y1="30" x2="1140" y2="30" stroke-width="1" opacity=".6"/>
+        <line x1="600" y1="520" x2="600" y2="534" stroke-width="3"/>
+      </svg>
+      <div class="v2-glow"></div>
+      <div class="v2-card">
+        <div class="v2-badge">COURT 01</div>
+        <h3>登 录</h3>
+        <p class="sub">记录属于你自己，也属于你的家庭</p>
+        <label class="lb"><span>用户名</span><input placeholder="字母或数字"></label>
+        <label class="lb"><span>密码</span><input type="password" placeholder="至少 6 位"></label>
+        <button class="v2-btn">进 场</button>
+        <div class="v2-meta">
+          <div><b>07</b><span>动作大类</span></div>
+          <div><b>¥0</b><span>本月花费</span></div>
+          <div><b>2026</b><span>建册年份</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 03 -->
+<section class="entry" id="s3">
+  <div class="entry-meta">
+    <div>
+      <p class="no">DIRECTION 03</p>
+      <h2>手账扉页</h2>
+      <p class="note">把登录当成<b>翻开本子的第一页</b>：装订孔、红色页边线、横格纸，输入框改成手写体下划线，右下角有一枚"已入会"印章。叙事感最强，也最能呼应"课记"这个名字。</p>
+    </div>
+    <button class="solo-btn">全屏查看</button>
+  </div>
+  <div class="frame">
+    <div class="scene v3">
+      <div class="v3-spine">
+        <div class="v3-hole"></div><div class="v3-hole"></div><div class="v3-hole"></div>
+        <div class="v3-hole"></div><div class="v3-hole"></div><div class="v3-hole"></div>
+      </div>
+      <div class="v3-page">
+        <div class="v3-head">
+          <p class="t">登记页 / ENTRY 001</p>
+          <p class="d">2026 · 12 · 06 &nbsp; 晴</p>
+        </div>
+        <div class="v3-body">
+          <div class="v3-col">
+            <h4>MEMBER INFORMATION</h4>
+            <div class="v3-field"><span>用户名</span><input placeholder="字母或数字"></div>
+            <div class="v3-field"><span>密码</span><input type="password" placeholder="至少 6 位"></div>
+            <div class="v3-field"><span>场地</span><input placeholder="珠海 · 三一海洋重工" disabled></div>
+            <button class="v3-btn">确 认 登 记</button>
+          </div>
+          <div class="v3-side">
+            <div class="v3-stamp"><b>已入会</b>MEMBER<br>SINCE 2026</div>
+            <p class="v3-note">本册只记录自己的挥拍。<br>首次使用会引导你创建<br>超级管理员账号。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 04 -->
+<section class="entry" id="s4">
+  <div class="entry-meta">
+    <div>
+      <p class="no">DIRECTION 04</p>
+      <h2>杂志封面</h2>
+      <p class="note">超大衬线刊头 + 左下角目录 + 右下角一枚斜放的"订阅卡"。<b>最时装、最有刊物感</b>，适合以后想往外分享、做内容化的方向；信息密度比现在高一些。</p>
+    </div>
+    <button class="solo-btn">全屏查看</button>
+  </div>
+  <div class="frame">
+    <div class="scene v4">
+      <div class="v4-top">
+        <p class="v4-masthead">网球课记</p>
+        <p class="v4-issue">THE GRASS COURT<br>NOTEBOOK<br>ISSUE 01 / 2026</p>
+      </div>
+      <div class="v4-sub-rule"></div>
+      <div class="v4-mid">
+        <div>
+          <p class="v4-lead">每一次挥拍，<br>都值得被记下。<em>——</em></p>
+          <div class="v4-index">
+            <div><span>课程手记</span><b>Lessons</b></div>
+            <div><span>动作进度</span><b>Strokes</b></div>
+            <div><span>订场记录</span><b>Courts</b></div>
+            <div><span>球拍与花费</span><b>Rackets</b></div>
+          </div>
+        </div>
+        <form class="v4-card" onsubmit="return false">
+          <h3>读者登录</h3>
+          <label class="lb"><span>用户名</span><input placeholder="字母或数字"></label>
+          <label class="lb"><span>密码</span><input type="password" placeholder="至少 6 位"></label>
+          <button class="v4-btn">翻 开 本 期</button>
+        </form>
+      </div>
+      <div class="v4-foot">
+        <span>GRASS · CLAY · INDOOR</span>
+        <span>PRINTED FOR THE FAMILY</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 05 -->
+<section class="entry" id="s5">
+  <div class="entry-meta">
+    <div>
+      <p class="no">DIRECTION 05</p>
+      <h2>静奢极简</h2>
+      <p class="note">去掉所有装饰，只留一个极小的盾徽、一条金线、两个下划线输入框。<b>最克制、最不容易过时</b>，也最容易和三一那边的企业审美对齐；代价是"网球"味道最淡。</p>
+    </div>
+    <button class="solo-btn">全屏查看</button>
+  </div>
+  <div class="frame">
+    <div class="scene v5">
+      <div class="v5-inner">
+        <div class="v5-mark">
+          <svg viewBox="0 0 96 96" fill="none">
+            <circle cx="48" cy="48" r="44" stroke="currentColor" stroke-width="1"/>
+            <circle cx="48" cy="48" r="27" stroke="currentColor" stroke-width="1" opacity=".8"/>
+            <path d="M31 22c11 8 11 44 0 52M65 22c-11 8-11 44 0 52" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <p class="v5-name">网球课记</p>
+        <p class="v5-latin">THE GRASS COURT NOTEBOOK</p>
+        <div class="v5-rule"></div>
+        <label class="lb"><span>Username</span><input placeholder="字母或数字"></label>
+        <label class="lb"><span>Password</span><input type="password" placeholder="至少 6 位"></label>
+        <button class="v5-btn">登 录</button>
+        <p class="v5-foot">EST. 2026 &nbsp;·&nbsp; PRIVATE JOURNAL</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 06 -->
+<section class="entry" id="s6">
+  <div class="entry-meta">
+    <div>
+      <p class="no">DIRECTION 06</p>
+      <h2>夜场</h2>
+      <p class="note">深墨绿 + 顶部灯光的<b>"晚上八点那场球"</b>，金色只做点缀，卡片是半透明的玻璃描边。最有氛围，但与内页的白纸调性反差最大，进主界面时会有点跳。</p>
+    </div>
+    <button class="solo-btn">全屏查看</button>
+  </div>
+  <div class="frame">
+    <div class="scene v6">
+      <svg class="v6-lines" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMid slice" fill="none" stroke="#cfe3c5" stroke-width="1.5">
+        <rect x="60" y="-220" width="1080" height="748"/>
+        <rect x="140" y="-220" width="920" height="748"/>
+        <line x1="140" y1="298" x2="1060" y2="298"/>
+        <line x1="600" y1="40" x2="600" y2="298"/>
+        <line x1="60" y1="40" x2="1140" y2="40"/>
+      </svg>
+      <div class="v6-spot"></div>
+      <div class="v6-card">
+        <div class="v6-crest">
+          <svg viewBox="0 0 96 96" fill="none">
+            <circle cx="48" cy="48" r="44" stroke="currentColor" stroke-width="1.2"/>
+            <circle cx="48" cy="48" r="27" stroke="currentColor" stroke-width="1" opacity=".85"/>
+            <path d="M31 22c11 8 11 44 0 52M65 22c-11 8-11 44 0 52" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <h3>网球课记</h3>
+        <p class="sub">夜间场 · 20:00 之后</p>
+        <label class="lb"><span>用户名</span><input placeholder="字母或数字"></label>
+        <label class="lb"><span>密码</span><input type="password" placeholder="至少 6 位"></label>
+        <button class="v6-btn">开 灯 进 场</button>
+        <p class="v6-hint">记录属于你自己，也属于你的家庭</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="study-foot">
+  <p><b>怎么选：</b>想稳妥 → 01；想主题感最强 → 03；想往外分享、做内容 → 04；想在单位电脑上打开不显眼 → 05；想有氛围、且愿意接受和内页有反差 → 06。02 和 06 的球场线可以互相借用。</p>
+  <p><b>落地方式：</b>这几版都只用现有的 CSS 变量与盾徽 SVG，不动 <code>authForm</code> 的 id 和字段名，所以 <code>app.js</code> 的登录、首次建号、错误提示逻辑完全不需要改。</p>
+</footer>
+
+<script>
+document.querySelectorAll('.jump button').forEach(function(b){
+  b.addEventListener('click',function(){
+    var el=document.getElementById(b.dataset.go);
+    if(el) el.scrollIntoView({behavior:'smooth',block:'start'});
+  });
+});
+document.querySelectorAll('.entry').forEach(function(entry){
+  var btn=entry.querySelector('.solo-btn');
+  var close=document.createElement('button');
+  close.className='solo-close';close.textContent='退出全屏';
+  entry.appendChild(close);
+  function solo(){entry.classList.add('solo');document.body.classList.add('locked')}
+  function unsolo(){entry.classList.remove('solo');document.body.classList.remove('locked')}
+  btn.addEventListener('click',solo);
+  close.addEventListener('click',unsolo);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')unsolo()});
+});
+</script>
+</body>
+</html>

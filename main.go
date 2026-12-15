@@ -11,15 +11,20 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
+	"strings"
 	"time"
 )
 
 // appVersion 是应用版本号。每次发布只需改这一处：health 接口与页面页脚都会同步显示。
-const appVersion = "v2026.12.15.1"
+const appVersion = "v2026.12.15.4"
 
 //go:embed schema.sql
 var schemaSQL string
 
+// 前端资源整个 web 目录都打进二进制：
+//   - web/dist 是 React（Vite）构建产物，优先使用；
+//   - web/index.html 等是迁移前的原生页面，作为尚未执行前端构建时的兜底。
 //go:embed web
 var webFS embed.FS
 
@@ -42,8 +47,72 @@ func withCORS(next http.Handler) http.Handler {
 	})
 }
 
-func dsnSummary() string {
-	u, err := url.Parse(dsn())
+// spaHandler 提供前端页面：命中静态文件则直接返回，否则回落到 index.html。
+// 前端用的是 hash 路由（#lessons），正常不会触发回落；这里兜底是为了直接访问
+// /lessons 这类路径时也能拿到应用。
+func spaHandler(root fs.FS) http.Handler {
+	files := http.FileServer(http.FS(root))
+	index, err := fs.ReadFile(root, "index.html")
+	if err != nil {
+		log.Fatal(err)
+	}
+	writeIndex := func(w http.ResponseWriter) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(index)
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name == "" || name == "." {
+			name = "index.html"
+		}
+		// 直接输出入口页，绕开 FileServer 对 /index.html 的规范化重定向
+		if name == "index.html" {
+			writeIndex(w)
+			return
+		}
+		if f, err := root.Open(name); err == nil {
+			st, statErr := f.Stat()
+			f.Close()
+			if statErr == nil && !st.IsDir() {
+				files.ServeHTTP(w, r)
+				return
+			}
+		}
+		// 未命中静态文件：回落到入口页（SPA 路由）
+		writeIndex(w)
+	})
+}
+
+// withStaticHeaders 给前端资源加缓存策略：带哈希的静态资源长缓存，
+// index.html 不缓存，保证发版后立刻拿到新版本。
+func withStaticHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// webRoot 决定对外提供哪一套前端：优先 React 构建产物 web/dist，
+// 没有构建过则回落到旧版原生页面，保证 go run . 永远不会白屏。
+func webRoot() fs.FS {
+	if _, err := fs.Stat(webFS, "web/dist/index.html"); err == nil {
+		if dist, err := fs.Sub(webFS, "web/dist"); err == nil {
+			return dist
+		}
+	}
+	legacy, err := fs.Sub(webFS, "web")
+	if err != nil {
+		log.Fatal(err)
+	}
+	return legacy
+}
+
+func dsnSummary() string {	u, err := url.Parse(dsn())
 	if err != nil {
 		return "(连接串格式有误)"
 	}
@@ -158,11 +227,8 @@ func main() {
 		mux.HandleFunc("/api/"+r, requireAuth(db, collectionHandler(db, r)))
 		mux.HandleFunc("/api/"+r+"/", requireAuth(db, itemHandler(db, r)))
 	}
-	webRoot, err := fs.Sub(webFS, "web")
-	if err != nil {
-		log.Fatal(err)
-	}
-	mux.Handle("/", http.FileServer(http.FS(webRoot)))
+	webRootFS := webRoot()
+	mux.Handle("/", withStaticHeaders(spaHandler(webRootFS)))
 
 	p := *port
 	if p == "" {
