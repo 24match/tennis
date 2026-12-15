@@ -452,10 +452,11 @@ func itemHandler(db *sql.DB, resource string) http.HandlerFunc {
 
 // hoursHandler 管理「用户 + 教练」的学时账户。
 //
-//	POST   /api/hours                  新增/更新一条账户（按 user_id+coach 唯一，重复则更新）
+//	POST   /api/hours                  新增账户，或带 id 编辑已有账户
 //	DELETE /api/hours?id=...           删除一条账户
 //
 // 普通成员只能操作自己名下的账户；超级管理员可操作当前可见家庭范围内的任意成员。
+// 编辑走 UPDATE BY id，避免「改教练名」时误触 INSERT 造成主键冲突；改名会同步更新该用户课程里的教练名。
 func hoursHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -517,10 +518,13 @@ func hoursHandler(db *sql.DB) http.HandlerFunc {
 			}
 			familyID = fam.String
 
-			// 若指定了 id（更新），校验该记录归属在可修改范围内
+			// 编辑已有账户：按 id 更新，而不是靠 (user_id, coach) 冲突。
+			// 否则改名后 (user,新教练) 不冲突会走 INSERT，带着旧 id 触发主键冲突。
 			if in.ID != "" {
-				var recUser, recFam string
-				err := db.QueryRowContext(ctx, `SELECT user_id, family_id FROM coach_hours WHERE id=$1`, in.ID).Scan(&recUser, &recFam)
+				var recUser, recFam, oldCoach string
+				err := db.QueryRowContext(ctx,
+					`SELECT user_id, family_id, coach FROM coach_hours WHERE id=$1`, in.ID).
+					Scan(&recUser, &recFam, &oldCoach)
 				if err == sql.ErrNoRows {
 					writeErr(w, http.StatusNotFound, fmt.Errorf("学时账户不存在"))
 					return
@@ -533,11 +537,60 @@ func hoursHandler(db *sql.DB) http.HandlerFunc {
 					writeErr(w, http.StatusForbidden, fmt.Errorf("只能修改自己或当前范围内的学时账户"))
 					return
 				}
+				// 归属以库里记录为准，防止越权把账户改到别人名下
+				target = recUser
 				familyID = recFam
+
+				renamed := strings.TrimSpace(oldCoach) != in.Coach
+				if renamed {
+					// 新教练名若已在该用户下存在另一账户，给出明确提示而不是数据库报错
+					var dup int
+					if err := db.QueryRowContext(ctx,
+						`SELECT count(*) FROM coach_hours WHERE user_id=$1 AND coach=$2 AND id<>$3`,
+						target, in.Coach, in.ID).Scan(&dup); err != nil {
+						writeErr(w, http.StatusInternalServerError, err)
+						return
+					}
+					if dup > 0 {
+						var disp string
+						_ = db.QueryRowContext(ctx, `SELECT COALESCE(display_name,username,'') FROM users WHERE id=$1`, target).Scan(&disp)
+						writeErr(w, http.StatusConflict, fmt.Errorf("%s 名下已经有教练「%s」的学时账户了，请换个名字或直接编辑那条记录", disp, in.Coach))
+						return
+					}
+				}
+
+				tx, err := db.BeginTx(ctx, nil)
+				if err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				defer tx.Rollback()
+				if _, err := tx.ExecContext(ctx,
+					`UPDATE coach_hours SET coach=$1, total_hours=$2, note=$3, updated_at=now() WHERE id=$4`,
+					in.Coach, in.TotalHours, in.Note, in.ID); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				// 改教练名时同步更新该用户课程里的教练名，保证已消耗学时不丢失
+				if renamed {
+					if _, err := tx.ExecContext(ctx,
+						`UPDATE lessons SET coach=$1 WHERE user_id=$2 AND coach=$3`,
+						in.Coach, target, strings.TrimSpace(oldCoach)); err != nil {
+						writeErr(w, http.StatusInternalServerError, err)
+						return
+					}
+				}
+				if err := tx.Commit(); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "userId": target, "coach": in.Coach})
+				return
 			}
 
+			// 新增账户：按 (user_id, coach) 唯一，重复则视为更新
 			c := CoachHour{
-				ID: in.ID, UserID: target, FamilyID: familyID,
+				UserID: target, FamilyID: familyID,
 				Coach: in.Coach, TotalHours: in.TotalHours, Note: in.Note,
 			}
 			if err := upsertCoachHour(ctx, db, c); err != nil {
