@@ -14,6 +14,9 @@ import (
 	"time"
 )
 
+// appVersion 是应用版本号。每次发布只需改这一处：health 接口与页面页脚都会同步显示。
+const appVersion = "v2026.12.15.1"
+
 //go:embed schema.sql
 var schemaSQL string
 
@@ -79,6 +82,7 @@ func runCheck(db *sql.DB) {
 		log.Fatalf("读取表行数失败：%v", err)
 	}
 	fmt.Println("网球课记 · 数据库自检")
+	fmt.Println("  版本号   :", appVersion)
 	fmt.Println("  连接地址 :", dsnSummary())
 	fmt.Println("  数据库   :", shortVersion(version))
 	fmt.Println("  表结构   : families / users / sessions / skills / lessons / lesson_skills / bookings / rackets 已就绪")

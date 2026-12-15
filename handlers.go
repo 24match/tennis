@@ -56,6 +56,7 @@ func healthHandler(db *sql.DB) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"status":      "ok",
+			"app_version": appVersion,
 			"database":    shortVersion(version),
 			"server_time": time.Now().Format("2006-01-02 15:04:05"),
 			"counts":      counts,

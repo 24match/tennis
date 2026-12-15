@@ -432,6 +432,7 @@ h1{
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .footer{border-top:1px solid var(--line);background:#efe8d6;padding:18px 0;margin-top:20px}
 .footer-inner{display:flex;justify-content:space-between;gap:12px;font-family:var(--serif);font-size:10.5px;letter-spacing:.14em;color:#8a8b76;flex-wrap:wrap}
+.footer-ver{color:var(--gold);letter-spacing:.08em;margin-left:2px}
 
 /* ---------- Responsive ---------- */
 @media (max-width:900px){

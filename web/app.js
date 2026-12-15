@@ -27,7 +27,7 @@ const VIEWS = ['overview','lessons','skills','courts','rackets','hours','data'];
 const API_BASE = location.protocol === 'file:' ? 'http://localhost:8080/api' : '/api';
 let state = {version:1, demo:false, me:null, families:[], summary:null, hours:null, skills:[], lessons:[], bookings:[], rackets:[], coachHours:[]};
 let filters = {lesson:'', skill:'', court:'', courtType:'all', racket:''};
-let online = false, lastError = '', dbInfo = '', countsText = '';
+let online = false, lastError = '', dbInfo = '', countsText = '', appVersion = '';
 let submitting = false;
 // 登录态与可见范围：familyView 为空表示「全部家庭」（仅超级管理员可选）
 let me = null, families = [], summary = null, familyView = '';
@@ -150,6 +150,7 @@ async function testConnection(quiet){
     const h = await apiFetch('/health');
     online = true; lastError = '';
     dbInfo = h.database || 'PostgreSQL';
+    appVersion = h.app_version || '';
     countsText = h.counts ? `课程 ${h.counts.lessons} · 订场 ${h.counts.bookings} · 动作 ${h.counts.skills}` : '';
     renderConnection();
     if (!quiet) toast('已连上 PostgreSQL');
@@ -410,6 +411,8 @@ function renderConnection(){
     badge.textContent = online ? '已连接 · PostgreSQL' : '未连接';
   }
   $('#footerStatus').textContent = online ? '所有记录实时读写 PostgreSQL' : '未连接数据库 · 请启动 Go 服务';
+  const ver = $('#footerVersion');
+  if (ver) ver.textContent = appVersion ? '· ' + appVersion : '';
   const banner = $('#connBanner');
   if (banner){
     banner.classList.toggle('hidden', online);
