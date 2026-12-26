@@ -45,7 +45,7 @@ export function useSkillProgressMap(): Map<string, SkillProgress> {
 
 export interface Costs {
   bookingCost: number
-  lessonCost: number
+  hoursCost: number
   racketCost: number
   totalSpend: number
 }
@@ -53,17 +53,22 @@ export interface Costs {
 /** 花费汇总。金额一律按「分」做整数累加，避免浮点误差。 */
 export function useCosts(): Costs {
   const bookings = useAppStore((s) => s.data.bookings)
-  const lessons = useAppStore((s) => s.data.lessons)
   const rackets = useAppStore((s) => s.data.rackets)
+  const summary = useAppStore((s) => s.data.summary)
+  const me = useAppStore((s) => s.data.me)
+  const hours = useAppStore((s) => s.data.hours)
 
   return useMemo(() => {
     const bookingCost = sumCost(
       bookings.filter((b) => b.status !== 'cancelled').map((b) => b.cost),
     )
-    const lessonCost = sumCost(lessons.map((l) => l.cost))
     const racketCost = sumCost(rackets.map((r) => r.cost))
-    const totalSpend =
-      Math.round((bookingCost + lessonCost + racketCost) * 100) / 100
-    return { bookingCost, lessonCost, racketCost, totalSpend }
-  }, [bookings, lessons, rackets])
+    const visibleAccounts = me?.role === 'super' ? hours?.family : hours?.mine
+    const fallbackHoursCost = sumCost((visibleAccounts || []).map((a) => a.totalCost))
+    const scopedTotals = me?.role === 'super' ? summary?.familyTotals : summary?.mine
+    const summaryHoursCost = Number(scopedTotals?.hoursCost)
+    const hoursCost = Number.isFinite(summaryHoursCost) ? summaryHoursCost : fallbackHoursCost
+    const totalSpend = Math.round((bookingCost + hoursCost + racketCost) * 100) / 100
+    return { bookingCost, hoursCost, racketCost, totalSpend }
+  }, [bookings, hours, me, rackets, summary])
 }

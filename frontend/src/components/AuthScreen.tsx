@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Alert, Button, TextField } from '@mui/material'
+import { Alert, Button, CircularProgress, TextField } from '@mui/material'
 import { useAppStore } from '../store/useAppStore'
 import { CourtCrest } from './ui/CourtCrest'
 
@@ -9,6 +9,7 @@ import { CourtCrest } from './ui/CourtCrest'
  */
 export function AuthScreen() {
   const authMode = useAppStore((s) => s.authMode)
+  const initializing = useAppStore((s) => s.initializing)
   const submitting = useAppStore((s) => s.submitting)
   const submitAuth = useAppStore((s) => s.submitAuth)
 
@@ -16,6 +17,20 @@ export function AuthScreen() {
   const [displayName, setDisplayName] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+
+  if (initializing) {
+    return (
+      <div className="auth-screen" role="status" aria-live="polite">
+        <div className="auth-card auth-loading">
+          <div className="auth-crest">
+            <CourtCrest />
+          </div>
+          <CircularProgress size={22} thickness={3} aria-label="正在加载" />
+          <p>正在读取登录状态…</p>
+        </div>
+      </div>
+    )
+  }
 
   if (authMode === null) return null
 

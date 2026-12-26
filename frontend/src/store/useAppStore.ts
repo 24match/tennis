@@ -74,6 +74,8 @@ interface AppState {
   appVersion: string
   /* 会话 */
   authMode: AuthMode
+  /** 首次读取会话状态时保持遮罩，避免空数据页闪现 */
+  initializing: boolean
   familyView: string
   /* 过滤条件 */
   filters: Filters
@@ -117,6 +119,7 @@ interface AppState {
     userId: string
     coach: string
     totalHours: number
+    totalCost: number
     note: string
   }) => Promise<boolean>
   removeHoursAccount: (id: string) => Promise<boolean>
@@ -147,6 +150,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   countsText: '',
   appVersion: '',
   authMode: null,
+  initializing: true,
   familyView: '',
   filters: { lesson: '', skill: '', court: '', courtType: 'all', racket: '' },
   modal: null,
@@ -174,6 +178,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       const message = err instanceof Error ? err.message : '无法连接后端'
       set({ lastError: message, online: false, authMode: 'login' })
       get().showToast('无法连接后端：' + message, 'error')
+    } finally {
+      set({ initializing: false })
     }
   },
 

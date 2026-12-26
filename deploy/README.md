@@ -14,8 +14,13 @@
 | 访问地址 | http://192.168.1.121:8888 |
 | 实际运行架构 | linux/amd64（arm64 二进制备用） |
 | 数据库 | NAS 上的 `pg-rag18` 容器（PostgreSQL 18.6），库 `tennis_journal` |
-| 应用版本 | `v2026.12.15.4`（前端已 React 19 + TypeScript + Material UI 9） |
+| 应用版本 | `v2026.12.26.1`（前端已 React 19 + TypeScript + Material UI 9） |
 
+### 本次发布（2026-12-26）
+
+- 学时账户新增累计充值金额，充值金额纳入总花费统计
+- 课程费用栏位移除，课程教练改为从学时账户下拉选择，并按教练账户扣减学时
+- 新增本地演示账号和界面截图，便于验收页面与统计口径
 ### 本次发布（2026-12-15）
 
 前端从原生 HTML/CSS/JS 工程化为 React 19 + TypeScript + Vite 工程，并引入 Material UI 9 品牌主题：

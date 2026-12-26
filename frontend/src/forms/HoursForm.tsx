@@ -20,6 +20,7 @@ export function HoursForm({ id }: { id?: string }) {
 
   const [coach, setCoach] = useState(acc.coach || '')
   const [totalHours, setTotalHours] = useState(String(acc.totalHours != null ? acc.totalHours : 0))
+  const [totalCost, setTotalCost] = useState(String(acc.totalCost != null ? acc.totalCost : 0))
   const [note, setNote] = useState(acc.note || '')
 
   /** 已知教练名：来自课程记录与已有学时账户 */
@@ -41,6 +42,7 @@ export function HoursForm({ id }: { id?: string }) {
       userId: acc.userId || '',
       coach: coach.trim(),
       totalHours: num(totalHours),
+      totalCost: num(totalCost),
       note: note.trim(),
     })
   }
@@ -95,6 +97,18 @@ export function HoursForm({ id }: { id?: string }) {
           placeholder="如：20 表示买了 20 小时"
         />
 
+        <TextInput
+          label="累计充值金额（元）"
+          name="totalCost"
+          value={totalCost}
+          onChange={setTotalCost}
+          type="number"
+          min={0}
+          step="0.01"
+          required
+          placeholder="如：3000"
+        />
+
         <TextArea
           label="备注"
           name="note"
@@ -105,7 +119,7 @@ export function HoursForm({ id }: { id?: string }) {
       </div>
 
       <p className="hint">
-        一个教练对应一个学时账户。记课时按该教练名下的课程时长自动扣减；体验课始终不扣。当前已消耗{' '}
+        一个教练对应一个学时账户。充值金额会计入总花费，记课时按该教练名下的课程时长自动扣减；体验课始终不扣。当前已消耗{' '}
         <b>{fmtHours(acc.usedHours)}</b> 小时，剩余 <b>{fmtHours(acc.remainingHours)}</b> 小时。
       </p>
     </Modal>

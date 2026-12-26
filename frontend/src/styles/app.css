@@ -352,6 +352,8 @@ h1{
 .auth-card h2{font-family:var(--serif);font-size:25px;color:var(--grass-deep);text-align:center;margin:0 0 6px;letter-spacing:.04em}
 .auth-desc{text-align:center;color:var(--ink-soft);font-size:12px;margin:0 0 22px;line-height:1.6}
 .auth-hint{text-align:center;color:var(--ink-soft);font-size:11px;margin:16px 0 0;line-height:1.6}
+.auth-loading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:270px;text-align:center}
+.auth-loading p{margin:0;color:var(--ink-soft);font-size:12px;letter-spacing:.06em}
 
 /* 顶栏右侧身份区 */
 .nav-user{margin-left:auto;display:flex;align-items:center;gap:10px;padding-left:12px;flex:0 0 auto}
@@ -375,6 +377,16 @@ h1{
   .scope-grid{grid-template-columns:repeat(2,1fr)}
   .nav-user{margin-left:0;padding:8px 12px;border-top:1px solid var(--line-soft);width:100%}
   .nav-inner{flex-wrap:wrap}
+}
+
+@media (max-width:560px){
+  .conn-banner{flex-wrap:wrap;row-gap:8px;align-items:center}
+  .conn-banner > span:nth-child(2){flex:1 1 calc(100% - 24px);min-width:0}
+  .conn-banner > .MuiButton-root{margin-left:20px}
+  /* 避免 iOS 聚焦小字号输入框时自动放大页面 */
+  .MuiInputBase-input,.MuiSelect-select{font-size:16px !important}
+  /* 列表卡片里的编辑/删除按钮留出更可靠的触控区域 */
+  .card-actions .MuiIconButton-root{min-width:40px;min-height:40px;padding:8px}
 }
 
 /* 家庭与成员管理 */

@@ -122,6 +122,7 @@ export const saveHours = (payload: {
   userId: string
   coach: string
   totalHours: number
+  totalCost: number
   note: string
 }) => apiFetch('/hours', { method: 'POST', body: payload })
 

@@ -26,6 +26,7 @@ export interface Totals {
   minutes: number
   bookingCost: number
   lessonCost: number
+  hoursCost: number
   racketCost: number
   spend: number
 }
@@ -40,14 +41,18 @@ export interface Summary {
   familyTotals: Totals
 }
 
-export interface CoachHourAccount {
+export interface CoachHour {
   id: string
   userId?: string
   familyId?: string
   coach: string
   totalHours: number
+  totalCost: number
   note: string
   createdAt: string
+}
+
+export interface CoachHourAccount extends CoachHour {
   displayName: string
   usedHours: number
   remainingHours: number
@@ -143,7 +148,7 @@ export interface AppData {
   lessons: Lesson[]
   bookings: Booking[]
   rackets: Racket[]
-  coachHours: CoachHourAccount[]
+  coachHours: CoachHour[]
 }
 
 export interface Filters {

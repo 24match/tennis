@@ -19,6 +19,7 @@ interface SkillRowState {
 export function LessonForm({ id }: { id?: string }) {
   const lessons = useAppStore((s) => s.data.lessons)
   const bookings = useAppStore((s) => s.data.bookings)
+  const hours = useAppStore((s) => s.data.hours)
   const skills = useAppStore((s) => s.data.skills)
   const closeModal = useAppStore((s) => s.closeModal)
   const saveLesson = useAppStore((s) => s.saveLesson)
@@ -28,9 +29,10 @@ export function LessonForm({ id }: { id?: string }) {
   const [date, setDate] = useState(existing?.date ?? todayStr())
   const [time, setTime] = useState(existing?.time ?? '')
   const [kind, setKind] = useState(existing?.kind ?? '私教课')
-  const [coach, setCoach] = useState(existing?.coach ?? '')
+  const [coach, setCoach] = useState(
+    existing?.coach ?? ((hours?.mine || []).length === 1 ? hours!.mine[0].coach : ''),
+  )
   const [duration, setDuration] = useState(String(existing?.duration ?? 60))
-  const [cost, setCost] = useState(String(existing?.cost ?? 0))
   const [bookingId, setBookingId] = useState(existing?.bookingId ?? '')
   const [countHours, setCountHours] = useState(
     existing ? existing.countHours !== false && existing.kind !== '体验课' : true,
@@ -53,7 +55,23 @@ export function LessonForm({ id }: { id?: string }) {
 
   // 体验课强制不计学时
   const isTrial = kind === '体验课'
-  const effectiveCountHours = isTrial ? false : countHours
+  const isSelfPractice = kind === '自主练习'
+  const effectiveCountHours = isTrial || isSelfPractice ? false : countHours
+
+  const coachOptions = useMemo(() => {
+    const names = new Map<string, string>()
+    ;(hours?.mine || []).forEach((a) => {
+      const name = a.coach.trim()
+      if (name) names.set(name, name)
+    })
+    if (existing?.coach?.trim() && !names.has(existing.coach.trim())) {
+      names.set(existing.coach.trim(), `${existing.coach.trim()}（历史记录）`)
+    }
+    return [
+      { v: '', t: '自主练习 / 不计入学时' },
+      ...[...names.entries()].map(([v, t]) => ({ v, t })),
+    ]
+  }, [existing?.coach, hours])
 
   const bookingOptions = useMemo(
     () => [
@@ -82,7 +100,8 @@ export function LessonForm({ id }: { id?: string }) {
       kind,
       coach: coach.trim(),
       duration: num(duration),
-      cost: num(cost),
+      // 课程费用改由学时账户的累计充值金额统计，保留字段以兼容旧数据。
+      cost: 0,
       bookingId,
       mood: mood || 3,
       notes: notes.trim(),
@@ -121,12 +140,13 @@ export function LessonForm({ id }: { id?: string }) {
           onChange={setKind}
           options={LESSON_KINDS}
         />
-        <TextInput
-          label="教练 / 同伴"
+        <SelectInput
+          label="教练"
           name="coach"
           value={coach}
           onChange={setCoach}
-          placeholder="如：王教练"
+          options={coachOptions}
+          required={effectiveCountHours}
         />
         <TextInput
           label="时长（分钟）"
@@ -135,16 +155,6 @@ export function LessonForm({ id }: { id?: string }) {
           onChange={setDuration}
           type="number"
           min={0}
-        />
-        <TextInput
-          label="课程费用（元）"
-          name="cost"
-          value={cost}
-          onChange={setCost}
-          type="number"
-          min={0}
-          step="0.01"
-          placeholder="私教课费用，自练填 0"
         />
         <SelectInput
           label="关联订场"
@@ -160,19 +170,25 @@ export function LessonForm({ id }: { id?: string }) {
             control={
               <Checkbox
                 checked={effectiveCountHours}
-                disabled={isTrial}
+                disabled={isTrial || isSelfPractice}
                 size="small"
                 onChange={(e) => setCountHours(e.target.checked)}
               />
             }
             label={
               <span style={{ fontSize: 12, color: tokens.inkSoft, lineHeight: 1.6 }}>
-                计入报班学时（按本课时长扣减对应教练的学时；体验课与自主练习不扣）
+                计入报班学时（按本课时长扣减所选教练的学时；体验课与自主练习不扣）
               </span>
             }
           />
         </div>
       </div>
+
+      {effectiveCountHours && (hours?.mine || []).length === 0 && (
+        <p className="hint" style={{ color: 'var(--red)' }}>
+          还没有教练学时账户，请先到「学时账户」页录入教练和充值金额。
+        </p>
+      )}
 
       <div className="form-section">
         <span>本次练习的技术大类与掌握度</span>

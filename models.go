@@ -21,6 +21,7 @@ type CoachHour struct {
 	FamilyID   string  `json:"familyId,omitempty"`
 	Coach      string  `json:"coach"`
 	TotalHours float64 `json:"totalHours"`
+	TotalCost  float64 `json:"totalCost"` // 账户累计充值金额（元）
 	Note       string  `json:"note"`
 	CreatedAt  string  `json:"createdAt"`
 }
@@ -54,7 +55,8 @@ type Totals struct {
 	Rackets     int     `json:"rackets"`
 	Minutes     int     `json:"minutes"`
 	BookingCost float64 `json:"bookingCost"`
-	LessonCost  float64 `json:"lessonCost"`
+	LessonCost  float64 `json:"lessonCost,omitempty"` // 旧字段，课程费用不再参与新统计
+	HoursCost   float64 `json:"hoursCost"`            // 学时账户累计充值金额
 	RacketCost  float64 `json:"racketCost"`
 	Spend       float64 `json:"spend"`
 }
@@ -93,7 +95,7 @@ type Lesson struct {
 	Kind       string        `json:"kind"`
 	Coach      string        `json:"coach"`
 	Duration   int           `json:"duration"`
-	Cost       float64       `json:"cost"`
+	Cost       float64       `json:"cost"` // 旧字段，课程费用改由学时账户充值金额统计
 	BookingID  string        `json:"bookingId"`
 	Mood       int           `json:"mood"`
 	Notes      string        `json:"notes"`

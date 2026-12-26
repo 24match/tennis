@@ -61,11 +61,14 @@ export function OverviewView() {
   const bookings = useAppStore((s) => s.data.bookings)
   const rackets = useAppStore((s) => s.data.rackets)
   const skills = useAppStore((s) => s.data.skills)
+  const me = useAppStore((s) => s.data.me)
+  const hours = useAppStore((s) => s.data.hours)
   const online = useAppStore((s) => s.online)
   const openModal = useAppStore((s) => s.openModal)
 
   const progress = useSkillProgressMap()
-  const { bookingCost, lessonCost, racketCost, totalSpend } = useCosts()
+  const { bookingCost, hoursCost, racketCost, totalSpend } = useCosts()
+  const accountCount = me?.role === 'super' ? hours?.family.length || 0 : hours?.mine.length || 0
 
   const totalMinutes = useMemo(
     () => lessons.reduce((s, l) => s + num(l.duration), 0),
@@ -83,13 +86,13 @@ export function OverviewView() {
       '累计花费',
       money(totalSpend),
       '',
-      `订场 ${money(bookingCost)} · 课程 ${money(lessonCost)} · 球拍 ${money(racketCost)}`,
+      `订场 ${money(bookingCost)} · 学时充值 ${money(hoursCost)} · 球拍 ${money(racketCost)}`,
     ],
     ['订场次数', bookings.length, '次', `场地花费 ${money(bookingCost)}`],
     ['球拍装备', rackets.length, '支', `装备投入 ${money(racketCost)}`],
   ]
 
-  const isEmpty = !lessons.length && !bookings.length && !rackets.length
+  const isEmpty = !lessons.length && !bookings.length && !rackets.length && accountCount === 0
 
   /* 最近的课 */
   const recent = useMemo(
@@ -145,7 +148,7 @@ export function OverviewView() {
   const typeMax = Math.max(1, ...typeCounts.map((x) => x.n))
 
   /* 花费构成 */
-  const expenseMax = Math.max(bookingCost, lessonCost, racketCost, 1)
+  const expenseMax = Math.max(bookingCost, hoursCost, racketCost, 1)
 
   return (
     <section className="view" id="view-overview">
@@ -244,11 +247,11 @@ export function OverviewView() {
               <div className="bar-list">
                 <BarItem label="订场" value={bookingCost} max={expenseMax} display={money(bookingCost)} />
                 <BarItem
-                  label="私教 / 课程"
-                  value={lessonCost}
+                  label="学时充值"
+                  value={hoursCost}
                   max={expenseMax}
                   gold
-                  display={money(lessonCost)}
+                  display={money(hoursCost)}
                 />
                 <BarItem
                   label="球拍装备"
@@ -260,8 +263,8 @@ export function OverviewView() {
               <Divider />
               <p className="hint" style={{ margin: 0 }}>
                 订场 <b style={{ color: 'var(--grass-deep)' }}>{money(bookingCost)}</b>（{bookings.length}{' '}
-                次）· 私教 / 课程 <b style={{ color: 'var(--grass-deep)' }}>{money(lessonCost)}</b>（
-                {lessons.length} 堂）· 球拍装备{' '}
+                次）· 学时充值 <b style={{ color: 'var(--grass-deep)' }}>{money(hoursCost)}</b>（
+                {accountCount} 个账户）· 球拍装备{' '}
                 <b style={{ color: 'var(--grass-deep)' }}>{money(racketCost)}</b>（{rackets.length} 支）。
               </p>
             </Panel>

@@ -2,7 +2,7 @@ import { SectionHead } from '../components/SectionHead'
 import { EmptyBox } from '../components/ui/EmptyBox'
 import { Tag } from '../components/ui/Tag'
 import { useHoursAccounts, useAppStore } from '../store/useAppStore'
-import { fmtHours, lessonsLeft, num } from '../utils/format'
+import { fmtHours, lessonsLeft, money, num } from '../utils/format'
 import type { CoachHourAccount } from '../types'
 import { Button, LinearProgress } from '@mui/material'
 import { tokens } from '../theme/tokens'
@@ -79,6 +79,9 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
         </span>
         <span>
           剩余 <b>{fmtHours(left)} h</b>
+        </span>
+        <span>
+          累计充值 <b>{money(acc.totalCost)}</b>
         </span>
       </div>
 

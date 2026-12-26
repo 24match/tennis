@@ -13,7 +13,6 @@ import {
   dateParts,
   lessonTitle,
   levelLabel,
-  money,
   num,
   sortedLessons,
   typeOf,
@@ -110,7 +109,6 @@ export function LessonsView() {
                       <div className="lesson-title">{lessonTitle(l)}</div>
                       <div className="lesson-meta">
                         <span>{num(l.duration)} 分钟</span>
-                        {num(l.cost) ? <span className="lesson-fee">{money(l.cost)}</span> : null}
                         {bk ? (
                           <span>
                             {bk.name} · {typeOf(bk.type).label}

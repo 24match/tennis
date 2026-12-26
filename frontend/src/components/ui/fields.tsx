@@ -64,9 +64,10 @@ interface SelectInputProps {
   onChange: (value: string) => void
   options: Array<SelectOption | string>
   full?: boolean
+  required?: boolean
 }
 
-export function SelectInput({ label, name, value, onChange, options, full }: SelectInputProps) {
+export function SelectInput({ label, name, value, onChange, options, full, required }: SelectInputProps) {
   return (
     <TextField
       select
@@ -75,6 +76,7 @@ export function SelectInput({ label, name, value, onChange, options, full }: Sel
       name={name}
       value={value}
       onChange={(e) => onChange(e.target.value)}
+      required={required}
       // displayEmpty 会让空值也渲染首项文字（如「不关联订场」）；
       // 此时必须强制 label 浮到边框上，否则两者叠在同一行。
       slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}

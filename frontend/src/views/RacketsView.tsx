@@ -13,12 +13,14 @@ import { askConfirm } from '../store/useConfirmStore'
 export function RacketsView() {
   const rackets = useAppStore((s) => s.data.rackets)
   const bookings = useAppStore((s) => s.data.bookings)
-  const lessons = useAppStore((s) => s.data.lessons)
+  const me = useAppStore((s) => s.data.me)
+  const hours = useAppStore((s) => s.data.hours)
   const filters = useAppStore((s) => s.filters)
   const setFilter = useAppStore((s) => s.setFilter)
   const openModal = useAppStore((s) => s.openModal)
   const removeRecord = useAppStore((s) => s.removeRecord)
-  const { bookingCost, lessonCost, racketCost, totalSpend } = useCosts()
+  const { bookingCost, hoursCost, racketCost, totalSpend } = useCosts()
+  const accountCount = me?.role === 'super' ? hours?.family.length || 0 : hours?.mine.length || 0
 
   const q = filters.racket.trim().toLowerCase()
 
@@ -62,8 +64,8 @@ export function RacketsView() {
               ✎
             </span>
             <span>
-              <b>{money(lessonCost)}</b>
-              <span>课程花费 · {lessons.length} 堂</span>
+              <b>{money(hoursCost)}</b>
+              <span>学时充值 · {accountCount} 个账户</span>
             </span>
           </div>
           <div className="court-type-stat">

@@ -153,6 +153,8 @@ func upsertSkill(ctx context.Context, q execer, s Skill) error {
 }
 
 func upsertLesson(ctx context.Context, q execer, l Lesson) error {
+	// 课程费用已迁移到教练学时账户，保留数据库字段只为兼容旧数据结构。
+	l.Cost = 0
 	_, err := q.ExecContext(ctx, `
 		INSERT INTO lessons (id, lesson_date, start_time, kind, coach, duration_min, cost,
 		                     booking_id, mood, notes, next_focus, count_hours, created_at, family_id, user_id)
@@ -269,11 +271,12 @@ func upsertCoachHour(ctx context.Context, q execer, c CoachHour) error {
 		c.ID = "ch-" + newToken()[:12]
 	}
 	_, err := q.ExecContext(ctx, `
-		INSERT INTO coach_hours (id, user_id, family_id, coach, total_hours, note, created_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7::timestamptz)
+		INSERT INTO coach_hours (id, user_id, family_id, coach, total_hours, total_cost, note, created_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8::timestamptz)
 		ON CONFLICT (user_id, coach) DO UPDATE SET
-			total_hours=EXCLUDED.total_hours, note=EXCLUDED.note, updated_at=now()`,
-		c.ID, c.UserID, c.FamilyID, strings.TrimSpace(c.Coach), c.TotalHours, c.Note, tsOrNow(c.CreatedAt))
+			total_hours=EXCLUDED.total_hours, total_cost=EXCLUDED.total_cost,
+			note=EXCLUDED.note, updated_at=now()`,
+		c.ID, c.UserID, c.FamilyID, strings.TrimSpace(c.Coach), c.TotalHours, c.TotalCost, c.Note, tsOrNow(c.CreatedAt))
 	return err
 }
 
@@ -303,7 +306,7 @@ func readHoursSummary(ctx context.Context, db *sql.DB, sc scope, usedByKey, cntB
 		return hs, nil
 	}
 
-	q := `SELECT c.id, c.user_id, c.family_id, c.coach, c.total_hours, c.note,
+	q := `SELECT c.id, c.user_id, c.family_id, c.coach, c.total_hours, c.total_cost, c.note,
 	             to_char(c.created_at,'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
 	             COALESCE(u.display_name,u.username,''), COALESCE(f.name,'')
 	      FROM coach_hours c
@@ -326,7 +329,7 @@ func readHoursSummary(ctx context.Context, db *sql.DB, sc scope, usedByKey, cntB
 	for rows.Next() {
 		var c CoachHour
 		var name, famName string
-		if err := rows.Scan(&c.ID, &c.UserID, &c.FamilyID, &c.Coach, &c.TotalHours, &c.Note,
+		if err := rows.Scan(&c.ID, &c.UserID, &c.FamilyID, &c.Coach, &c.TotalHours, &c.TotalCost, &c.Note,
 			&c.CreatedAt, &name, &famName); err != nil {
 			return hs, err
 		}
@@ -341,6 +344,28 @@ func readHoursSummary(ctx context.Context, db *sql.DB, sc scope, usedByKey, cntB
 		}
 	}
 	return hs, rows.Err()
+}
+
+// readHoursCost 返回当前统计范围内所有账户的充值合计。
+// 普通成员看不到其他人的账户明细，但家庭总花费仍需包含家庭成员的充值。
+func readHoursCost(ctx context.Context, db *sql.DB, sc scope) (float64, error) {
+	q := `SELECT COALESCE(SUM(total_cost), 0)::float8 FROM coach_hours`
+	args := []interface{}{}
+	if sc.me == nil {
+		return 0, nil
+	}
+	if sc.me.Role != "super" {
+		q += ` WHERE family_id=$1`
+		args = append(args, sc.me.FamilyID)
+	} else if sc.family != "" {
+		q += ` WHERE family_id=$1`
+		args = append(args, sc.family)
+	}
+	var cost float64
+	if err := db.QueryRowContext(ctx, q, args...).Scan(&cost); err != nil {
+		return 0, err
+	}
+	return cost, nil
 }
 
 /* ---------------- 整包读取 ---------------- */
@@ -526,8 +551,24 @@ func readStateFor(ctx context.Context, db *sql.DB, sc scope) (State, error) {
 		return st, err
 	}
 
-	famTotals.Spend = famTotals.BookingCost + famTotals.LessonCost + famTotals.RacketCost
-	mine.Spend = mine.BookingCost + mine.LessonCost + mine.RacketCost
+	hours, err := readHoursSummary(ctx, db, sc, usedByKey, cntByKey)
+	if err != nil {
+		return st, err
+	}
+	st.Hours = hours
+	// 总花费按实际充值口径统计。旧课程费用字段保留用于兼容历史数据，
+	// 但不再进入总和，避免充值后再次重复计算课程费用。
+	famTotals.HoursCost, err = readHoursCost(ctx, db, sc)
+	if err != nil {
+		return st, err
+	}
+	for _, acc := range hours.Family {
+		if acc.UserID == sc.me.ID {
+			mine.HoursCost += acc.TotalCost
+		}
+	}
+	famTotals.Spend = famTotals.BookingCost + famTotals.HoursCost + famTotals.RacketCost
+	mine.Spend = mine.BookingCost + mine.HoursCost + mine.RacketCost
 
 	sum := Summary{
 		FamilyID:   sc.family,
@@ -554,12 +595,6 @@ func readStateFor(ctx context.Context, db *sql.DB, sc scope) (State, error) {
 		}
 	}
 	st.Summary = sum
-
-	hours, err := readHoursSummary(ctx, db, sc, usedByKey, cntByKey)
-	if err != nil {
-		return st, err
-	}
-	st.Hours = hours
 	// 导出备份需要原始学时账户记录（可见范围内）
 	for _, acc := range hours.Family {
 		st.CoachHours = append(st.CoachHours, acc.CoachHour)

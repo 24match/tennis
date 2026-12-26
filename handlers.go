@@ -219,6 +219,7 @@ func collectionHandler(db *sql.DB, resource string) http.HandlerFunc {
 				if v.Skills == nil {
 					v.Skills = []LessonSkill{}
 				}
+				v.Cost = 0
 				tagOwner(sc, &v.FamilyID, &v.UserID)
 				if err := upsertLesson(ctx, db, v); err != nil {
 					writeErr(w, http.StatusInternalServerError, err)
@@ -348,6 +349,7 @@ func itemHandler(db *sql.DB, resource string) http.HandlerFunc {
 					return
 				}
 				v.ID = id
+				v.Cost = 0
 				v.FamilyID, v.UserID = fam, uid
 				tagOwner(sc, &v.FamilyID, &v.UserID)
 				if err := upsertLesson(ctx, db, v); err != nil {
@@ -471,6 +473,7 @@ func hoursHandler(db *sql.DB) http.HandlerFunc {
 				UserID     string  `json:"userId"`
 				Coach      string  `json:"coach"`
 				TotalHours float64 `json:"totalHours"`
+				TotalCost  float64 `json:"totalCost"`
 				Note       string  `json:"note"`
 			}
 			if !decodeJSON(w, r, &in) {
@@ -483,6 +486,10 @@ func hoursHandler(db *sql.DB) http.HandlerFunc {
 			}
 			if in.TotalHours < 0 {
 				writeErr(w, http.StatusBadRequest, fmt.Errorf("总学时不能为负数"))
+				return
+			}
+			if in.TotalCost < 0 {
+				writeErr(w, http.StatusBadRequest, fmt.Errorf("累计充值金额不能为负数"))
 				return
 			}
 
@@ -567,8 +574,8 @@ func hoursHandler(db *sql.DB) http.HandlerFunc {
 				}
 				defer tx.Rollback()
 				if _, err := tx.ExecContext(ctx,
-					`UPDATE coach_hours SET coach=$1, total_hours=$2, note=$3, updated_at=now() WHERE id=$4`,
-					in.Coach, in.TotalHours, in.Note, in.ID); err != nil {
+					`UPDATE coach_hours SET coach=$1, total_hours=$2, total_cost=$3, note=$4, updated_at=now() WHERE id=$5`,
+					in.Coach, in.TotalHours, in.TotalCost, in.Note, in.ID); err != nil {
 					writeErr(w, http.StatusInternalServerError, err)
 					return
 				}
@@ -592,7 +599,7 @@ func hoursHandler(db *sql.DB) http.HandlerFunc {
 			// 新增账户：按 (user_id, coach) 唯一，重复则视为更新
 			c := CoachHour{
 				UserID: target, FamilyID: familyID,
-				Coach: in.Coach, TotalHours: in.TotalHours, Note: in.Note,
+				Coach: in.Coach, TotalHours: in.TotalHours, TotalCost: in.TotalCost, Note: in.Note,
 			}
 			if err := upsertCoachHour(ctx, db, c); err != nil {
 				writeErr(w, http.StatusInternalServerError, err)
