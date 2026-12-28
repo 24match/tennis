@@ -160,7 +160,7 @@ export function LessonsView() {
                           <span
                             style={{
                               color: 'var(--gold)',
-                              fontFamily: 'var(--serif)',
+                              fontFamily: 'var(--sans)',
                               fontSize: '10.5px',
                               letterSpacing: '.06em',
                             }}

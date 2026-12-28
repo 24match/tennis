@@ -31,7 +31,7 @@ export const theme = createTheme({
 
   typography: {
     fontFamily: sans,
-    // 标题统一走衬线（西班牙/宋体回退），与页面里的 .eyebrow / h2 / h3 保持一致
+    // 标题与页面共用本地衬线字体
     h3: { fontFamily: serif, fontWeight: 600, letterSpacing: '.06em' },
     h4: { fontFamily: serif, fontWeight: 600, letterSpacing: '.06em' },
     h5: { fontFamily: serif, fontWeight: 600, letterSpacing: '.06em' },

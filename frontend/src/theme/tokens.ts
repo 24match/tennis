@@ -24,11 +24,8 @@ export const tokens = {
   inputBg: '#fffef9',
 } as const
 
-export const serif =
-  '"Iowan Old Style","Baskerville","Palatino Linotype","Georgia","Songti SC","STSong","Noto Serif CJK SC",serif'
-
-export const sans =
-  '-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif'
+export const serif = 'var(--serif)'
+export const sans = 'var(--sans)'
 
 /** 统一的缓动曲线：出场略快、收尾柔和 */
 export const easeOut = 'cubic-bezier(.22,1,.36,1)'

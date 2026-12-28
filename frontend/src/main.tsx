@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { CssBaseline, ThemeProvider } from '@mui/material'
 import App from './App'
 import { theme } from './theme'
+import './styles/fonts.css'
 import './styles/app.css'
 
 const container = document.getElementById('root')

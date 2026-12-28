@@ -1,7 +1,7 @@
 {
   "name": "tennis-journal-web",
   "private": true,
-  "version": "2026.12.28.1",
+  "version": "2026.12.28.2",
   "type": "module",
   "description": "网球课记 · The Grass Court Notebook 前端（React + TypeScript + Vite）",
   "scripts": {
@@ -13,6 +13,9 @@
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@fontsource-variable/noto-sans-sc": "6.0.0",
+    "@fontsource-variable/noto-serif-sc": "6.0.0",
+    "@fontsource-variable/roboto": "6.0.1",
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
     "react": "^19.3.1",

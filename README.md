@@ -87,6 +87,10 @@ make check       # 前端类型检查 + go vet
 - 后端接口与字段名没有变化，前端只是换了实现方式，老书签与接口调用都不受影响
 - `web/index.html`、`web/app.js`、`web/styles.css` 是迁移前的原生版本，保留作为「还没跑过前端构建」时的兜底；正常运行时提供的是 `web/dist` 里的 React 页面
 
+## 本地字体
+
+正文采用 Roboto 和 Noto Sans SC，标题采用 Noto Serif SC。字体在 `frontend/src/styles/fonts.css` 中从 Fontsource 包引入，Vite 将 WOFF2 文件与 `frontend/public/font-licenses/` 下的许可证一起打包到 Go 服务。运行时不依赖外部字体服务。生僻字由设备字体补齐，更新字体依赖时请同步检查许可证。
+
 ## 主题与组件（MUI 9）
 
 品牌视觉（草地绿 / 羊皮纸 / 金线、衬线标题）统一收在 `frontend/src/theme/`：

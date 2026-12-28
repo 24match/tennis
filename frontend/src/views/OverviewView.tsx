@@ -80,21 +80,21 @@ export function OverviewView() {
     [lessons],
   )
 
-  const stats: Array<[string, string | number, string, string]> = [
+  const stats: Array<[string, string | number, string, string[]]> = [
     [
       '累计课程',
       lessons.length,
       '堂课',
-      `课程时长 ${(totalMinutes / 60).toFixed(1)} 小时`,
+      [`课程时长 ${(totalMinutes / 60).toFixed(1)} 小时`],
     ],
     [
       '累计花费',
       money(totalSpend),
       '',
-      `场地 ${money(bookingCost)} · 学时充值 ${money(hoursCost)} · 装备 ${money(equipmentCost)}`,
+      [`场地 ${money(bookingCost)}`, `学时充值 ${money(hoursCost)}`, `装备 ${money(equipmentCost)}`],
     ],
-    ['打球次数', play.count, '次', `${fmtHours(play.minutes / 60)} 小时 · ${play.days} 天 · 免费 ${play.free} 次`],
-    ['装备花费', money(equipmentCost), '', `累计购入 ${rackets.length} 件装备`],
+    ['打球次数', play.count, '次', [`${fmtHours(play.minutes / 60)} 小时`, `${play.days} 天`, `免费 ${play.free} 次`]],
+    ['装备花费', money(equipmentCost), '', [`累计购入 ${rackets.length} 件装备`]],
   ]
 
   const isEmpty = !lessons.length && !bookings.length && !rackets.length && accountCount === 0
@@ -166,7 +166,7 @@ export function OverviewView() {
                 {val}
                 {unit && <small>{unit}</small>}
               </div>
-              <div className="sub">{sub}</div>
+              <div className="sub">{sub.map((item) => <span key={item}>{item}</span>)}</div>
             </div>
           ))}
         </div>
