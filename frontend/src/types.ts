@@ -41,7 +41,15 @@ export interface Summary {
   familyTotals: Totals
 }
 
+export interface Recharge {
+  hours?: number
+  at: string
+  amount: number
+}
+
 export interface CoachHour {
+  recharges?: Recharge[]
+  revision?: string
   id: string
   userId?: string
   familyId?: string
@@ -122,6 +130,7 @@ export interface Booking {
 }
 
 export interface Racket {
+  category?: string
   id: string
   buyDate: string
   brand: string
@@ -173,6 +182,7 @@ export type ModalKind =
 
 export interface ModalState {
   kind: ModalKind
+  addRecharge?: boolean
   /** 编辑时的主键；新建时为空 */
   id?: string
   /** 「成员列表」弹窗专用 */

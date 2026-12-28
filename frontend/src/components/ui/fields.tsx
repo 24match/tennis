@@ -77,7 +77,7 @@ export function SelectInput({ label, name, value, onChange, options, full, requi
       value={value}
       onChange={(e) => onChange(e.target.value)}
       required={required}
-      // displayEmpty 会让空值也渲染首项文字（如「不关联订场」）；
+      // displayEmpty 会让空值也渲染首项文字（如「不关联场地」）；
       // 此时必须强制 label 浮到边框上，否则两者叠在同一行。
       slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
     >

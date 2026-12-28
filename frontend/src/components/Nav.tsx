@@ -7,8 +7,8 @@ const TABS: Array<{ key: ViewKey; label: string; superOnly?: boolean }> = [
   { key: 'overview', label: '总览' },
   { key: 'lessons', label: '课程手记' },
   { key: 'skills', label: '动作进度' },
-  { key: 'courts', label: '订场记录' },
-  { key: 'rackets', label: '球拍与花费' },
+  { key: 'courts', label: '场地记录' },
+  { key: 'rackets', label: '装备花费' },
   { key: 'hours', label: '学时账户' },
   { key: 'data', label: '数据与连接', superOnly: true },
 ]

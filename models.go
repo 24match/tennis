@@ -13,17 +13,25 @@ type User struct {
 	TotalHours  float64 `json:"totalHours"` // 报班购买的总学时（小时）
 }
 
+type Recharge struct {
+	At     string   `json:"at"` // YYYY-MM-DD，兼容旧版带时分的记录
+	Amount float64  `json:"amount"`
+	Hours  *float64 `json:"hours,omitempty"` // 旧记录缺少逐笔学时
+}
+
 // CoachHour 是一个用户在某个教练处的学时账户记录（数据库实体）。
 // 同一用户下教练唯一；一个用户可有多个教练账户。
 type CoachHour struct {
-	ID         string  `json:"id"`
-	UserID     string  `json:"userId,omitempty"`
-	FamilyID   string  `json:"familyId,omitempty"`
-	Coach      string  `json:"coach"`
-	TotalHours float64 `json:"totalHours"`
-	TotalCost  float64 `json:"totalCost"` // 账户累计充值金额（元）
-	Note       string  `json:"note"`
-	CreatedAt  string  `json:"createdAt"`
+	Recharges  []Recharge `json:"recharges"`
+	Revision   string     `json:"revision,omitempty"`
+	ID         string     `json:"id"`
+	UserID     string     `json:"userId,omitempty"`
+	FamilyID   string     `json:"familyId,omitempty"`
+	Coach      string     `json:"coach"`
+	TotalHours float64    `json:"totalHours"`
+	TotalCost  float64    `json:"totalCost"` // 账户累计充值金额（元）
+	Note       string     `json:"note"`
+	CreatedAt  string     `json:"createdAt"`
 }
 
 // CoachHourAccount 是在 CoachHour 上附加了实时计算结果（已用/剩余/课数）的视图。
@@ -130,6 +138,7 @@ type Booking struct {
 }
 
 type Racket struct {
+	Category  string  `json:"category"`
 	ID        string  `json:"id"`
 	BuyDate   string  `json:"buyDate"`
 	Brand     string  `json:"brand"`

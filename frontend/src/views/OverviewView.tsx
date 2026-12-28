@@ -1,4 +1,7 @@
 import { useMemo } from 'react'
+import { MonthlyPlay } from '../components/MonthlyPlay'
+import { completedSessions, playStats } from '../utils/play'
+import { MonthlyExpenses } from '../components/MonthlyExpenses'
 import { BarItem } from '../components/ui/BarItem'
 import { EmptyBox } from '../components/ui/EmptyBox'
 import { Panel } from '../components/ui/Panel'
@@ -6,7 +9,7 @@ import { Tag } from '../components/ui/Tag'
 import { COURT_TYPES } from '../constants'
 import { useCosts, useSkillProgressMap } from '../hooks/useDerived'
 import { useAppStore } from '../store/useAppStore'
-import { fmtDate, lessonTitle, levelLabel, money, num, sortedLessons } from '../utils/format'
+import { fmtDate, fmtHours, lessonTitle, levelLabel, money, num, sortedLessons } from '../utils/format'
 import { Button, Divider } from '@mui/material'
 
 /** 家庭合计面板：普通成员看不到别人的明细，只看得到合计数字 */
@@ -24,8 +27,8 @@ function ScopePanel() {
     ? `统计范围：${label}${members}`
     : `统计范围：${me.familyName || '我的家庭'} 全部成员${members}`
   const mineLine = isSuper
-    ? `我本人录入：${num(mine.lessons)} 堂课 · ${num(mine.bookings)} 次订场 · ${num(mine.rackets)} 支球拍 · ${money(mine.spend)}`
-    : `其中我的记录：${num(mine.lessons)} 堂课 · ${num(mine.bookings)} 次订场 · ${num(mine.rackets)} 支球拍 · ${money(mine.spend)}`
+    ? `我本人录入：${num(mine.lessons)} 堂课 · ${num(mine.bookings)} 条场地记录 · ${num(mine.rackets)} 件装备 · ${money(mine.spend)}`
+    : `其中我的记录：${num(mine.lessons)} 堂课 · ${num(mine.bookings)} 条场地记录 · ${num(mine.rackets)} 件装备 · ${money(mine.spend)}`
 
   return (
     <Panel title="家庭合计" badge={<Tag>{label}</Tag>} className="scope-panel">
@@ -36,11 +39,11 @@ function ScopePanel() {
         </div>
         <div>
           <b>{num(t.bookings)}</b>
-          <span>订场</span>
+          <span>场地</span>
         </div>
         <div>
           <b>{num(t.rackets)}</b>
-          <span>球拍</span>
+          <span>装备</span>
         </div>
         <div className="wide">
           <b>{money(t.spend)}</b>
@@ -67,9 +70,11 @@ export function OverviewView() {
   const openModal = useAppStore((s) => s.openModal)
 
   const progress = useSkillProgressMap()
-  const { bookingCost, hoursCost, racketCost, totalSpend } = useCosts()
+  const { bookingCost, hoursCost, equipmentCost, totalSpend, expenses } = useCosts()
   const accountCount = me?.role === 'super' ? hours?.family.length || 0 : hours?.mine.length || 0
 
+  const sessions = completedSessions(bookings)
+  const play = playStats(sessions)
   const totalMinutes = useMemo(
     () => lessons.reduce((s, l) => s + num(l.duration), 0),
     [lessons],
@@ -80,16 +85,16 @@ export function OverviewView() {
       '累计课程',
       lessons.length,
       '堂课',
-      `练习时长 ${(totalMinutes / 60).toFixed(1)} 小时`,
+      `课程时长 ${(totalMinutes / 60).toFixed(1)} 小时`,
     ],
     [
       '累计花费',
       money(totalSpend),
       '',
-      `订场 ${money(bookingCost)} · 学时充值 ${money(hoursCost)} · 球拍 ${money(racketCost)}`,
+      `场地 ${money(bookingCost)} · 学时充值 ${money(hoursCost)} · 装备 ${money(equipmentCost)}`,
     ],
-    ['订场次数', bookings.length, '次', `场地花费 ${money(bookingCost)}`],
-    ['球拍装备', rackets.length, '支', `装备投入 ${money(racketCost)}`],
+    ['打球次数', play.count, '次', `${fmtHours(play.minutes / 60)} 小时 · ${play.days} 天 · 免费 ${play.free} 次`],
+    ['装备花费', money(equipmentCost), '', `累计购入 ${rackets.length} 件装备`],
   ]
 
   const isEmpty = !lessons.length && !bookings.length && !rackets.length && accountCount === 0
@@ -143,12 +148,12 @@ export function OverviewView() {
   /* 场地类型分布 */
   const typeCounts = COURT_TYPES.map((t) => ({
     t,
-    n: bookings.filter((b) => b.type === t.id).length,
+    n: sessions.filter((b) => b.type === t.id).length,
   }))
   const typeMax = Math.max(1, ...typeCounts.map((x) => x.n))
 
   /* 花费构成 */
-  const expenseMax = Math.max(bookingCost, hoursCost, racketCost, 1)
+  const expenseMax = Math.max(bookingCost, hoursCost, equipmentCost, 1)
 
   return (
     <section className="view" id="view-overview">
@@ -173,8 +178,8 @@ export function OverviewView() {
             title={online ? '数据库里还没有记录' : '等待数据库连接'}
             desc={
               online
-                ? '从第一堂课、第一次订场或第一支球拍开始，把这一季的网球都留在 PostgreSQL 里。'
-                : '连上后端后，这里会显示你的课程、订场与球拍。'
+                ? '从第一堂课、第一次打球或第一件装备开始，把这一季的网球都留在 PostgreSQL 里。'
+                : '连上后端后，这里会显示你的课程、场地记录与装备。'
             }
             action={
               online && (
@@ -218,7 +223,7 @@ export function OverviewView() {
                 </div>
               </Panel>
 
-              <Panel title="场地类型" badge={<Tag>{bookings.length} 次</Tag>}>
+              <Panel title="场地类型" badge={<Tag>已打 {play.count} 次</Tag>}>
                 <div className="bar-list">
                   {typeCounts.map((x) => (
                     <BarItem
@@ -232,12 +237,12 @@ export function OverviewView() {
                 </div>
                 <Divider />
                 <p className="hint" style={{ margin: 0 }}>
-                  订场花费{' '}
-                  <b style={{ color: 'var(--grass-deep)' }}>{money(bookingCost)}</b>，其中发球机场{' '}
-                  {bookings.filter((b) => b.type === 'machine').length} 次。
+                  已完成 {play.count} 次，其中免费场 {play.free} 次，发球机场 {sessions.filter((b) => b.type === 'machine').length} 次。
                 </p>
               </Panel>
             </div>
+
+            <MonthlyPlay sessions={sessions} onAdd={() => openModal({ kind: 'booking' })} />
 
             <Panel
               title="花费构成"
@@ -245,7 +250,7 @@ export function OverviewView() {
               style={{ marginTop: 18 }}
             >
               <div className="bar-list">
-                <BarItem label="订场" value={bookingCost} max={expenseMax} display={money(bookingCost)} />
+                <BarItem label="场地" value={bookingCost} max={expenseMax} display={money(bookingCost)} />
                 <BarItem
                   label="学时充值"
                   value={hoursCost}
@@ -254,20 +259,21 @@ export function OverviewView() {
                   display={money(hoursCost)}
                 />
                 <BarItem
-                  label="球拍装备"
-                  value={racketCost}
+                  label="装备花费"
+                  value={equipmentCost}
                   max={expenseMax}
-                  display={money(racketCost)}
+                  display={money(equipmentCost)}
                 />
               </div>
               <Divider />
               <p className="hint" style={{ margin: 0 }}>
-                订场 <b style={{ color: 'var(--grass-deep)' }}>{money(bookingCost)}</b>（{bookings.length}{' '}
+                场地 <b style={{ color: 'var(--grass-deep)' }}>{money(bookingCost)}</b>（{bookings.filter((b) => b.status !== 'cancelled').length}{' '}
                 次）· 学时充值 <b style={{ color: 'var(--grass-deep)' }}>{money(hoursCost)}</b>（
-                {accountCount} 个账户）· 球拍装备{' '}
-                <b style={{ color: 'var(--grass-deep)' }}>{money(racketCost)}</b>（{rackets.length} 支）。
+                {accountCount} 个账户）· 装备花费{' '}
+                <b style={{ color: 'var(--grass-deep)' }}>{money(equipmentCost)}</b>（{rackets.length} 件）。
               </p>
             </Panel>
+            <MonthlyExpenses {...expenses} />
           </>
         )}
       </div>

@@ -24,7 +24,7 @@ export function ModalHost() {
     case 'racket':
       return <RacketForm id={modal.id} />
     case 'hours':
-      return <HoursForm id={modal.id} />
+      return <HoursForm id={modal.id} addRecharge={modal.addRecharge} />
     case 'family':
       return <FamilyForm />
     case 'member':

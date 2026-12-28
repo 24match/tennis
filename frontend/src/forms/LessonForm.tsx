@@ -75,7 +75,7 @@ export function LessonForm({ id }: { id?: string }) {
 
   const bookingOptions = useMemo(
     () => [
-      { v: '', t: '不关联订场' },
+      { v: '', t: '不关联场地' },
       ...sortedBookings(bookings).map((b) => ({ v: b.id, t: `${fmtDate(b.date)} · ${b.name}` })),
     ],
     [bookings],
@@ -157,7 +157,7 @@ export function LessonForm({ id }: { id?: string }) {
           min={0}
         />
         <SelectInput
-          label="关联订场"
+          label="关联场地"
           name="bookingId"
           value={bookingId}
           onChange={setBookingId}

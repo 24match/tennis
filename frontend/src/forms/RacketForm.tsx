@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Modal } from '../components/ui/Modal'
 import { SubmitButton } from '../components/ui/SubmitButton'
-import { TextArea, TextInput } from '../components/ui/fields'
+import { SelectInput, TextArea, TextInput } from '../components/ui/fields'
 import { useAppStore } from '../store/useAppStore'
 import type { Racket } from '../types'
 import { num, todayStr } from '../utils/format'
@@ -14,6 +14,8 @@ export function RacketForm({ id }: { id?: string }) {
 
   const existing = id ? rackets.find((x) => x.id === id) : undefined
 
+  const [category, setCategory] = useState(existing?.category || '网球拍')
+  const isRacket = category === '网球拍'
   const [buyDate, setBuyDate] = useState(existing?.buyDate ?? todayStr())
   const [cost, setCost] = useState(String(existing?.cost ?? 0))
   const [brand, setBrand] = useState(existing?.brand ?? '')
@@ -25,12 +27,13 @@ export function RacketForm({ id }: { id?: string }) {
   const onSubmit = async () => {
     const rec: Racket = {
       id: existing?.id ?? '',
+      category,
       buyDate,
       brand: brand.trim(),
       model: model.trim(),
       cost: num(cost),
       shop: shop.trim(),
-      strings: strings.trim(),
+      strings: isRacket ? strings.trim() : '',
       notes: notes.trim(),
       createdAt: new Date().toISOString(),
     }
@@ -39,8 +42,8 @@ export function RacketForm({ id }: { id?: string }) {
 
   return (
     <Modal
-      title={existing ? '编辑球拍记录' : '记一支球拍'}
-      eyebrow={existing ? 'EDIT RACKET' : 'NEW RACKET'}
+      title={existing ? '编辑装备花费' : '记录装备花费'}
+      eyebrow={existing ? 'EDIT EQUIPMENT' : 'NEW EQUIPMENT'}
       onClose={closeModal}
       onSubmit={onSubmit}
       footer={
@@ -49,12 +52,21 @@ export function RacketForm({ id }: { id?: string }) {
             取消
           </Button>
           <SubmitButton>
-            {existing ? '保存修改' : '记下这支球拍'}
+            {existing ? '保存修改' : '保存记录'}
           </SubmitButton>
         </>
       }
     >
       <div className="form-grid">
+        <SelectInput
+          label="装备类别"
+          name="category"
+          value={category}
+          onChange={setCategory}
+          options={['网球拍', '网球鞋', '网球服装', '网球', '球包', '球线', '配件', '其他']}
+          required
+          full
+        />
         <TextInput
           label="购买日期"
           name="buyDate"
@@ -81,35 +93,37 @@ export function RacketForm({ id }: { id?: string }) {
           placeholder="如：Yonex / Wilson / Head"
         />
         <TextInput
-          label="型号"
+          label="名称或型号"
           name="model"
           value={model}
           onChange={setModel}
-          placeholder="如：VCORE 100"
+          placeholder={isRacket ? '如：VCORE 100' : '如：速干上衣、硬地网球鞋'}
         />
         <TextInput
           label="购买渠道"
           name="shop"
           value={shop}
           onChange={setShop}
-          placeholder="如：京东自营 / 线下球拍店"
+          placeholder="如：京东自营 / 线下门店"
         />
-        <TextInput
-          label="穿线 / 磅数"
-          name="strings"
-          value={strings}
-          onChange={setStrings}
-          placeholder="如：58 磅"
-        />
+        {isRacket && (
+          <TextInput
+            label="穿线 / 磅数"
+            name="strings"
+            value={strings}
+            onChange={setStrings}
+            placeholder="如：58 磅"
+          />
+        )}
         <TextArea
           label="备注"
           name="notes"
           value={notes}
           onChange={setNotes}
-          placeholder="手感、适配打法、使用感受…"
+          placeholder="尺码、颜色、使用感受…"
         />
       </div>
-      <p className="hint">价格会累加到总览与各页的「累计总花费」中。</p>
+      <p className="hint">这笔花费会按购买日期计入总览。</p>
     </Modal>
   )
 }

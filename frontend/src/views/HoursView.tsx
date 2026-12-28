@@ -26,7 +26,7 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
   const est = !over && remain ? `按每堂 ${fmtHours(used / acc.lessonCount)} 小时估算，约还能上 ${remain} 节课` : ''
 
   const onDelete = async () => {
-    if (!(await askConfirm('确定删除这个教练的学时账户吗？已上的课程记录不受影响。', { title: '确认操作', destructive: true }))) return
+    if (!(await askConfirm('确定删除这个教练的学时账户及全部充值记录吗？已上的课程记录不受影响。', { title: '确认操作', destructive: true }))) return
     await removeHoursAccount(acc.id)
   }
 
@@ -87,7 +87,23 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
 
       {est && <p className="hours-est">{est}</p>}
 
+      {!!acc.recharges?.length && (
+        <div className="recharge-history">
+          <b>充值记录 · {acc.recharges.length} 笔</b>
+          {[...acc.recharges].sort((a, b) => b.at.localeCompare(a.at)).map((r, i) => (
+            <div key={i}>
+              {r.at ? <time dateTime={r.at.slice(0, 10)}>{r.at.slice(0, 10)}</time> : <Tag>待补日期</Tag>}
+              <span>{r.hours == null && acc.recharges?.length !== 1 ? '待补学时' : fmtHours(r.hours ?? acc.totalHours) + ' 小时'}</span>
+              <strong>{money(r.amount)}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="card-actions hours-edit">
+        <Button variant="contained" size="small" onClick={() => openModal({ kind: 'hours', id: acc.id, addRecharge: true })}>
+          ＋ 充值
+        </Button>
         <Button variant="outlined" size="small" onClick={() => openModal({ kind: 'hours', id: acc.id })}>
           编辑
         </Button>

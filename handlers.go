@@ -468,14 +468,7 @@ func hoursHandler(db *sql.DB) http.HandlerFunc {
 
 		switch r.Method {
 		case http.MethodPost:
-			var in struct {
-				ID         string  `json:"id"`
-				UserID     string  `json:"userId"`
-				Coach      string  `json:"coach"`
-				TotalHours float64 `json:"totalHours"`
-				TotalCost  float64 `json:"totalCost"`
-				Note       string  `json:"note"`
-			}
+			var in CoachHour
 			if !decodeJSON(w, r, &in) {
 				return
 			}
@@ -488,9 +481,18 @@ func hoursHandler(db *sql.DB) http.HandlerFunc {
 				writeErr(w, http.StatusBadRequest, fmt.Errorf("总学时不能为负数"))
 				return
 			}
-			if in.TotalCost < 0 {
-				writeErr(w, http.StatusBadRequest, fmt.Errorf("累计充值金额不能为负数"))
+			data, err := in.prepareRecharges()
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, err)
 				return
+			}
+			if in.ID == "" {
+				for _, r := range in.Recharges {
+					if r.At == "" {
+						writeErr(w, http.StatusBadRequest, fmt.Errorf("请填写充值日期"))
+						return
+					}
+				}
 			}
 
 			// 确定账户归属用户
@@ -573,10 +575,16 @@ func hoursHandler(db *sql.DB) http.HandlerFunc {
 					return
 				}
 				defer tx.Rollback()
-				if _, err := tx.ExecContext(ctx,
-					`UPDATE coach_hours SET coach=$1, total_hours=$2, total_cost=$3, note=$4, updated_at=now() WHERE id=$5`,
-					in.Coach, in.TotalHours, in.TotalCost, in.Note, in.ID); err != nil {
+				result, err := tx.ExecContext(ctx,
+					`UPDATE coach_hours SET coach=$1, total_hours=$2, total_cost=$3, note=$4, recharges=$6::jsonb, updated_at=now()
+                     WHERE id=$5 AND (updated_at::text=$7 OR ($7='' AND recharges IS NULL))`,
+					in.Coach, in.TotalHours, in.TotalCost, in.Note, in.ID, data, in.Revision)
+				if err != nil {
 					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				if n, err := result.RowsAffected(); err != nil || n == 0 {
+					writeErr(w, http.StatusConflict, fmt.Errorf("账户已发生变化，请刷新后重新编辑"))
 					return
 				}
 				// 改教练名时同步更新该用户课程里的教练名，保证已消耗学时不丢失
@@ -596,12 +604,16 @@ func hoursHandler(db *sql.DB) http.HandlerFunc {
 				return
 			}
 
-			// 新增账户：按 (user_id, coach) 唯一，重复则视为更新
+			// 新增账户
 			c := CoachHour{
 				UserID: target, FamilyID: familyID,
-				Coach: in.Coach, TotalHours: in.TotalHours, TotalCost: in.TotalCost, Note: in.Note,
+				Coach: in.Coach, TotalHours: in.TotalHours, TotalCost: in.TotalCost, Recharges: in.Recharges, Note: in.Note,
 			}
-			if err := upsertCoachHour(ctx, db, c); err != nil {
+			if err := insertCoachHour(ctx, db, c); err != nil {
+				if err == errCoachExists {
+					writeErr(w, http.StatusConflict, err)
+					return
+				}
 				writeErr(w, http.StatusInternalServerError, err)
 				return
 			}

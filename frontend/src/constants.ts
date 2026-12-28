@@ -67,23 +67,23 @@ export const VIEW_META: Record<ViewKey, { label: string; eyebrow: string; desc: 
     desc: '按握拍与准备、正手、反手等大类统计；五个阶段：初识 → 分解 → 连贯 → 对抗 → 实战，取历次课程中的最高掌握度。',
   },
   courts: {
-    label: '订场记录',
-    eyebrow: 'COURT BOOKINGS',
-    desc: '室内、室外、发球机场分开记，地址与定位链接一并留下。',
+    label: '场地记录',
+    eyebrow: 'COURT LOG',
+    desc: '记录每次打球的场地和时长。免费场也计入总览的打球统计。',
   },
   rackets: {
-    label: '球拍与花费',
-    eyebrow: 'RACKETS & EXPENSES',
-    desc: '记录买过的球拍与价格；订场、私教课、球拍的花费会汇总到总览。',
+    label: '装备花费',
+    eyebrow: 'EQUIPMENT EXPENSES',
+    desc: '记录球拍、球鞋、服装等装备的购买明细。',
   },
   hours: {
     label: '学时账户',
     eyebrow: 'CLASS HOURS',
-    desc: '一个教练一个学时账户：按教练记录购买的总学时，记课时自动扣减对应教练的学时，随时知道还剩多少可以上。体验课不计入。',
+    desc: '按教练管理购买的学时，逐笔记录充值日期、金额和购买学时。记课时自动扣减学时，体验课不计入。',
   },
   data: {
     label: '数据与连接',
     eyebrow: 'SUPER ADMIN ONLY',
-    desc: '所有课程、订场与动作都直接读写 PostgreSQL，连接配置已在后端完成，浏览器不保存任何记录或设置。本页仅超级管理员可见。',
+    desc: '所有课程、场地与动作都直接读写 PostgreSQL，连接配置已在后端完成，浏览器不保存任何记录或设置。本页仅超级管理员可见。',
   },
 }

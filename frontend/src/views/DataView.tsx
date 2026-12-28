@@ -27,18 +27,18 @@ export function DataView() {
 
   const stats: Array<[string, number]> = [
     ['课程', lessons.length],
-    ['订场', bookings.length],
-    ['球拍', rackets.length],
+    ['场地', bookings.length],
+    ['装备', rackets.length],
     ['大类', skills.length],
   ]
 
   const onLoadDemo = async () => {
-    if (!(await askConfirm('载入演示数据会覆盖数据库中的课程与订场记录，确定继续吗？', { title: '确认操作', destructive: true }))) return
+    if (!(await askConfirm('载入演示数据会覆盖数据库中的课程与场地记录，确定继续吗？', { title: '确认操作', destructive: true }))) return
     await loadDemo()
   }
 
   const onClearAll = async () => {
-    if (!(await askConfirm('将清空数据库中的全部课程与订场记录（动作库保留），且不可恢复。确定继续吗？', { title: '确认操作', destructive: true }))) return
+    if (!(await askConfirm('将清空数据库中的全部课程与场地记录（动作库保留），且不可恢复。确定继续吗？', { title: '确认操作', destructive: true }))) return
     if (!(await askConfirm('再确认一次：建议先导出备份。真的要清空吗？', { title: '确认操作', destructive: true }))) return
     await clearAll()
   }
@@ -66,7 +66,7 @@ export function DataView() {
                 <br />
                 {countsText}
                 <br />
-                课程、订场与动作全部直接读写数据库，浏览器不留副本。
+                课程、场地与动作全部直接读写数据库，浏览器不留副本。
               </>
             ) : (
               <>
@@ -140,10 +140,10 @@ export function DataView() {
                 写入演示数据
               </Button>
               <Button variant="outlined" color="error" onClick={onClearAll}>
-                清空课程与订场
+                清空课程与场地
               </Button>
             </div>
-            <p className="hint">清空会删除数据库中的课程与订场（动作库保留），不可恢复，请先导出备份。</p>
+            <p className="hint">清空会删除数据库中的课程与场地（动作库保留），不可恢复，请先导出备份。</p>
           </div>
         </div>
       </div>

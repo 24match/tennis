@@ -1,5 +1,7 @@
 import { useAppStore } from '../store/useAppStore'
 import { useSkillProgressMap } from '../hooks/useDerived'
+import { completedSessions, playStats } from '../utils/play'
+import { fmtHours } from '../utils/format'
 import { CourtCrest } from './ui/CourtCrest'
 
 /** 顶部横幅：站名 + 四项统计 */
@@ -9,14 +11,14 @@ export function Hero() {
   const skills = useAppStore((s) => s.data.skills)
   const progress = useSkillProgressMap()
 
-  const hours = (lessons.reduce((s, l) => s + (Number(l.duration) || 0), 0) / 60).toFixed(1)
+  const play = playStats(completedSessions(bookings))
   const practiced = skills.filter((s) => (progress.get(s.id)?.count ?? 0) > 0).length
 
   const stats: Array<[string | number, string]> = [
     [lessons.length, 'LESSONS'],
-    [hours, 'HOURS'],
+    [fmtHours(play.minutes / 60), 'PLAY HRS'],
     [practiced, 'GROUPS'],
-    [bookings.length, 'COURTS'],
+    [play.count, 'SESSIONS'],
   ]
 
   return (

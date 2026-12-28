@@ -69,7 +69,7 @@ ALTER TABLE lessons ADD COLUMN IF NOT EXISTS cost NUMERIC(10,2) NOT NULL DEFAULT
 -- 该堂课是否计入报班学时消耗（自主练习等可选「否」，避免误扣课时）
 ALTER TABLE lessons ADD COLUMN IF NOT EXISTS count_hours BOOLEAN NOT NULL DEFAULT true;
 
--- 球拍记录：记录买入的球拍与花费
+-- 装备花费，沿用原球拍表以兼容旧数据
 CREATE TABLE IF NOT EXISTS rackets (
     id           TEXT          PRIMARY KEY,
     buy_date     DATE          NOT NULL,
@@ -133,6 +133,8 @@ CREATE TABLE IF NOT EXISTS coach_hours (
     UNIQUE (user_id, coach)
 );
 ALTER TABLE coach_hours ADD COLUMN IF NOT EXISTS total_cost NUMERIC(12,2) NOT NULL DEFAULT 0;
+-- 充值明细按录入的本地时间保存。旧账户保留原累计金额，等待补录。
+ALTER TABLE coach_hours ADD COLUMN IF NOT EXISTS recharges JSONB;
 CREATE INDEX IF NOT EXISTS idx_coach_hours_user   ON coach_hours (user_id);
 CREATE INDEX IF NOT EXISTS idx_coach_hours_family ON coach_hours (family_id);
 
@@ -148,6 +150,7 @@ ALTER TABLE lessons  ADD COLUMN IF NOT EXISTS family_id TEXT NOT NULL DEFAULT ''
 ALTER TABLE lessons  ADD COLUMN IF NOT EXISTS user_id   TEXT NOT NULL DEFAULT '';
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS family_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS user_id   TEXT NOT NULL DEFAULT '';
+ALTER TABLE rackets  ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT '网球拍';
 ALTER TABLE rackets  ADD COLUMN IF NOT EXISTS family_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE rackets  ADD COLUMN IF NOT EXISTS user_id   TEXT NOT NULL DEFAULT '';
 

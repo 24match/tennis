@@ -48,9 +48,9 @@ export const money = (n: unknown): string =>
     maximumFractionDigits: 2,
   })
 
-/** 学时：保留一位小数 */
+/** 学时：最多保留两位小数 */
 export const fmtHours = (n: unknown): string =>
-  (Math.round((Number(n) || 0) * 10) / 10).toLocaleString('zh-CN', { maximumFractionDigits: 1 })
+  (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
 
 /** 掌握度标签 */
 export const levelLabel = (v: unknown): string =>
@@ -60,7 +60,7 @@ export const levelLabel = (v: unknown): string =>
 export const typeOf = (id: unknown) =>
   COURT_TYPES.find((t) => t.id === id) || COURT_TYPES[COURT_TYPES.length - 1]
 
-/** 订场状态标签 */
+/** 场地状态标签 */
 export const statusLabel = (id: unknown): string =>
   (BOOKING_STATUS.find((s) => s.id === id) || BOOKING_STATUS[0]).label
 
@@ -91,7 +91,7 @@ export const sortedLessons = (lessons: Lesson[]): Lesson[] =>
     (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')),
   )
 
-/** 订场按日期 + 时段倒序 */
+/** 场地按日期 + 时段倒序 */
 export const sortedBookings = (bookings: Booking[]): Booking[] =>
   [...bookings].sort((a, b) =>
     (b.date + (b.timeSlot || '')).localeCompare(a.date + (a.timeSlot || '')),

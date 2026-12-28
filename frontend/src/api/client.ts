@@ -1,4 +1,4 @@
-import type { AppData } from '../types'
+import type { AppData, CoachHour } from '../types'
 
 /**
  * 极薄的 API 客户端。
@@ -117,14 +117,7 @@ export const fetchUsers = (familyId: string) =>
     `/users?familyId=${encodeURIComponent(familyId)}`,
   )
 
-export const saveHours = (payload: {
-  id: string
-  userId: string
-  coach: string
-  totalHours: number
-  totalCost: number
-  note: string
-}) => apiFetch('/hours', { method: 'POST', body: payload })
+export const saveHours = (payload: Omit<CoachHour, 'createdAt'>) => apiFetch('/hours', { method: 'POST', body: payload })
 
 export const deleteHours = (id: string) =>
   apiFetch(`/hours?id=${encodeURIComponent(id)}`, { method: 'DELETE' })

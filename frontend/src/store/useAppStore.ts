@@ -3,6 +3,7 @@ import * as api from '../api/client'
 import { setUnauthorizedHandler } from '../api/client'
 import type {
   AppData,
+  CoachHour,
   Booking,
   CoachHourAccount,
   Filters,
@@ -114,14 +115,7 @@ interface AppState {
   saveRacket: (rec: Racket, id?: string) => Promise<boolean>
   saveSkill: (rec: Skill, id?: string) => Promise<boolean>
   removeRecord: (resource: string, id: string, okMsg?: string) => Promise<boolean>
-  saveHoursAccount: (payload: {
-    id: string
-    userId: string
-    coach: string
-    totalHours: number
-    totalCost: number
-    note: string
-  }) => Promise<boolean>
+  saveHoursAccount: (payload: Omit<CoachHour, 'createdAt'>) => Promise<boolean>
   removeHoursAccount: (id: string) => Promise<boolean>
   createFamily: (name: string) => Promise<boolean>
   createMember: (payload: {
@@ -206,7 +200,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         dbInfo: h.database || 'PostgreSQL',
         appVersion: h.app_version || '',
         countsText: counts
-          ? `课程 ${counts.lessons} · 订场 ${counts.bookings} · 动作 ${counts.skills}`
+          ? `课程 ${counts.lessons} · 场地 ${counts.bookings} · 动作 ${counts.skills}`
           : '',
       })
       if (!quiet) get().showToast('已连上 PostgreSQL')
@@ -306,7 +300,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   saveBooking: async (rec, id) => {
     const ok = await get().commit(
       () => api.writeRecord('bookings', { ...rec, id: id || rec.id || uid() }, id),
-      id ? '订场记录已更新' : '订场已写入数据库',
+      id ? '场地记录已更新' : '场地记录已保存',
     )
     if (ok) get().closeModal()
     return ok
@@ -315,7 +309,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   saveRacket: async (rec, id) => {
     const ok = await get().commit(
       () => api.writeRecord('rackets', { ...rec, id: id || rec.id || uid() }, id),
-      id ? '球拍记录已更新' : '球拍已写入数据库',
+      id ? '装备记录已更新' : '装备花费已记录',
     )
     if (ok) get().closeModal()
     return ok

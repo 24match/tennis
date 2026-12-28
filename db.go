@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"math"
 	"net"
 	"net/url"
 	"os"
@@ -207,17 +209,20 @@ func upsertBooking(ctx context.Context, q execer, b Booking) error {
 }
 
 func upsertRacket(ctx context.Context, q execer, r Racket) error {
+	if strings.TrimSpace(r.Category) == "" {
+		r.Category = "网球拍"
+	}
 	_, err := q.ExecContext(ctx, `
 		INSERT INTO rackets (id, buy_date, brand, model, cost, shop, strings, notes,
-		                     created_at, family_id, user_id)
-		VALUES ($1,$2::date,$3,$4,$5,$6,$7,$8,$9::timestamptz,$10,$11)
+		                     created_at, family_id, user_id, category)
+		VALUES ($1,$2::date,$3,$4,$5,$6,$7,$8,$9::timestamptz,$10,$11,$12)
 		ON CONFLICT (id) DO UPDATE SET
-			buy_date=EXCLUDED.buy_date, brand=EXCLUDED.brand, model=EXCLUDED.model,
+			category=EXCLUDED.category, buy_date=EXCLUDED.buy_date, brand=EXCLUDED.brand, model=EXCLUDED.model,
 			cost=EXCLUDED.cost, shop=EXCLUDED.shop, strings=EXCLUDED.strings,
 			notes=EXCLUDED.notes, family_id=EXCLUDED.family_id, user_id=EXCLUDED.user_id,
 			updated_at=now()`,
 		r.ID, dateOrToday(r.BuyDate), r.Brand, r.Model, r.Cost, r.Shop, r.Strings, r.Notes,
-		tsOrNow(r.CreatedAt), r.FamilyID, r.UserID)
+		tsOrNow(r.CreatedAt), r.FamilyID, r.UserID, r.Category)
 	return err
 }
 
@@ -265,18 +270,86 @@ func (sc scope) familyMatches(familyID string) bool {
 
 /* ---------------- 报班学时（按教练） ---------------- */
 
-// upsertCoachHour 写入/更新一条教练学时账户（按用户+教练唯一）。
-func upsertCoachHour(ctx context.Context, q execer, c CoachHour) error {
+// 旧备份没有明细，保留其原累计金额。新数据由明细按分累加。
+func (c *CoachHour) prepareRecharges() (interface{}, error) {
+	if c.Recharges == nil {
+		if c.TotalCost < 0 {
+			return nil, fmt.Errorf("累计充值金额不能为负数")
+		}
+		return nil, nil
+	}
+	var total, hundredths int64
+	withHours := 0
+	for i, r := range c.Recharges {
+		if r.At != "" {
+			layout := "2006-01-02"
+			if len(r.At) > len(layout) {
+				layout = "2006-01-02T15:04"
+			}
+			date, err := time.Parse(layout, r.At)
+			if err != nil || date.Year() == 0 {
+				return nil, fmt.Errorf("充值日期格式不正确")
+			}
+			c.Recharges[i].At = date.Format("2006-01-02")
+		}
+		cents := math.Round(r.Amount * 100)
+		if r.Hours != nil {
+			h := math.Round(*r.Hours * 100)
+			if h < 0 || h > 9999999999 || math.Abs(*r.Hours*100-h) > 0.00001 {
+				return nil, fmt.Errorf("购买学时不能为负数，最多保留两位小数")
+			}
+			hundredths += int64(h)
+			withHours++
+		}
+		if cents < 0 || cents > 999999999999 || math.Abs(r.Amount*100-cents) > 0.0001 {
+			return nil, fmt.Errorf("充值金额不能为负数，最多保留两位小数")
+		}
+		if cents == 0 && (r.Hours == nil || *r.Hours == 0) {
+			return nil, fmt.Errorf("请填写充值金额或购买学时")
+		}
+		total += int64(cents)
+	}
+	if total > 999999999999 {
+		return nil, fmt.Errorf("累计充值金额超出范围")
+	}
+	if withHours > 0 && withHours != len(c.Recharges) {
+		return nil, fmt.Errorf("请补全每笔购买学时")
+	}
+	if hundredths > 9999999999 {
+		return nil, fmt.Errorf("总学时超出范围")
+	}
+	// 老备份只有账户总学时，不为多笔充值推算分配比例。
+	if withHours > 0 {
+		c.TotalHours = float64(hundredths) / 100
+	}
+	c.TotalCost = float64(total) / 100
+	data, err := json.Marshal(c.Recharges)
+	return string(data), err
+}
+
+// 新建或导入账户时避免覆盖已有充值历史。
+var errCoachExists = fmt.Errorf("该教练已有账户，请在原账户中添加充值")
+
+func insertCoachHour(ctx context.Context, q execer, c CoachHour) error {
 	if c.ID == "" {
 		c.ID = "ch-" + newToken()[:12]
 	}
-	_, err := q.ExecContext(ctx, `
-		INSERT INTO coach_hours (id, user_id, family_id, coach, total_hours, total_cost, note, created_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8::timestamptz)
-		ON CONFLICT (user_id, coach) DO UPDATE SET
-			total_hours=EXCLUDED.total_hours, total_cost=EXCLUDED.total_cost,
-			note=EXCLUDED.note, updated_at=now()`,
-		c.ID, c.UserID, c.FamilyID, strings.TrimSpace(c.Coach), c.TotalHours, c.TotalCost, c.Note, tsOrNow(c.CreatedAt))
+	data, err := c.prepareRecharges()
+	if err != nil {
+		return err
+	}
+	result, err := q.ExecContext(ctx, `
+		INSERT INTO coach_hours (id, user_id, family_id, coach, total_hours, total_cost, note, created_at, recharges)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8::timestamptz,$9::jsonb)
+		ON CONFLICT (user_id, coach) DO NOTHING`,
+		c.ID, c.UserID, c.FamilyID, strings.TrimSpace(c.Coach), c.TotalHours, c.TotalCost, c.Note, tsOrNow(c.CreatedAt), data)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n == 0 {
+		return errCoachExists
+	}
 	return err
 }
 
@@ -306,7 +379,7 @@ func readHoursSummary(ctx context.Context, db *sql.DB, sc scope, usedByKey, cntB
 		return hs, nil
 	}
 
-	q := `SELECT c.id, c.user_id, c.family_id, c.coach, c.total_hours, c.total_cost, c.note,
+	q := `SELECT c.id, c.user_id, c.family_id, c.coach, c.total_hours, c.total_cost, c.note, c.recharges, c.updated_at::text,
 	             to_char(c.created_at,'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
 	             COALESCE(u.display_name,u.username,''), COALESCE(f.name,'')
 	      FROM coach_hours c
@@ -329,9 +402,19 @@ func readHoursSummary(ctx context.Context, db *sql.DB, sc scope, usedByKey, cntB
 	for rows.Next() {
 		var c CoachHour
 		var name, famName string
-		if err := rows.Scan(&c.ID, &c.UserID, &c.FamilyID, &c.Coach, &c.TotalHours, &c.TotalCost, &c.Note,
+		var payments []byte
+		if err := rows.Scan(&c.ID, &c.UserID, &c.FamilyID, &c.Coach, &c.TotalHours, &c.TotalCost, &c.Note, &payments, &c.Revision,
 			&c.CreatedAt, &name, &famName); err != nil {
 			return hs, err
+		}
+		if len(payments) > 0 {
+			if err := json.Unmarshal(payments, &c.Recharges); err != nil {
+				return hs, err
+			}
+		} else if c.TotalCost > 0 {
+			c.Recharges = []Recharge{{Amount: c.TotalCost}}
+		} else {
+			c.Recharges = []Recharge{}
 		}
 		if name == "" {
 			name = famName
@@ -485,7 +568,7 @@ func readStateFor(ctx context.Context, db *sql.DB, sc scope) (State, error) {
 	}
 	rows.Close()
 
-	// 订场
+	// 场地记录
 	rows, err = db.QueryContext(ctx, `SELECT id,
 		to_char(play_date,'YYYY-MM-DD'), name, court_type, surface, city, address, map_url,
 		time_slot, duration_min, cost::float8, status, partners, notes,
@@ -519,10 +602,10 @@ func readStateFor(ctx context.Context, db *sql.DB, sc scope) (State, error) {
 		return st, err
 	}
 
-	// 球拍
+	// 装备
 	rows, err = db.QueryContext(ctx, `SELECT id,
 		to_char(buy_date,'YYYY-MM-DD'), brand, model, cost::float8, shop, strings, notes,
-		to_char(created_at,'YYYY-MM-DD"T"HH24:MI:SS"Z"'), family_id, user_id
+		to_char(created_at,'YYYY-MM-DD"T"HH24:MI:SS"Z"'), family_id, user_id, category
 		FROM rackets ORDER BY buy_date DESC, created_at DESC`)
 	if err != nil {
 		return st, err
@@ -530,7 +613,7 @@ func readStateFor(ctx context.Context, db *sql.DB, sc scope) (State, error) {
 	for rows.Next() {
 		var r Racket
 		if err := rows.Scan(&r.ID, &r.BuyDate, &r.Brand, &r.Model, &r.Cost, &r.Shop,
-			&r.Strings, &r.Notes, &r.CreatedAt, &r.FamilyID, &r.UserID); err != nil {
+			&r.Strings, &r.Notes, &r.CreatedAt, &r.FamilyID, &r.UserID, &r.Category); err != nil {
 			rows.Close()
 			return st, err
 		}
@@ -688,8 +771,8 @@ func applyStateFor(ctx context.Context, db *sql.DB, st State, sc scope) error {
 	for _, c := range st.CoachHours {
 		c.FamilyID = sameFamily
 		c.UserID = sc.me.ID
-		c.ID = "" // 让 upsert 按 (user_id, coach) 生成新 id，避免导入旧 id 冲突
-		if err := upsertCoachHour(ctx, tx, c); err != nil {
+		c.ID = "" // 导入时生成新 id，避免导入旧 id 冲突
+		if err := insertCoachHour(ctx, tx, c); err != nil {
 			return err
 		}
 	}

@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import {
   Button,
+  Checkbox,
+  FormControlLabel,
   IconButton,
   InputAdornment,
   Menu,
@@ -17,7 +19,7 @@ import { BOOKING_STATUS, COURT_TYPES, SURFACES } from '../constants'
 import { useAppStore } from '../store/useAppStore'
 import { tokens } from '../theme/tokens'
 import type { Booking } from '../types'
-import { fmtDate, num, splitSlot, todayStr } from '../utils/format'
+import { fmtDate, fmtHours, num, splitSlot, todayStr } from '../utils/format'
 
 /** 最近使用过的场地，用于输入框的下拉提示 */
 function useRecentVenues() {
@@ -56,7 +58,8 @@ export function BookingForm({ id }: { id?: string }) {
   const [address, setAddress] = useState(existing?.address ?? '')
   const [mapUrl, setMapUrl] = useState(existing?.mapUrl ?? '')
   const [duration, setDuration] = useState(String(existing?.duration ?? 60))
-  const [cost, setCost] = useState(String(existing?.cost ?? 0))
+  const [free, setFree] = useState(existing?.cost === 0)
+  const [cost, setCost] = useState(String(existing?.cost || ''))
   const [partners, setPartners] = useState(existing?.partners ?? '')
   const [notes, setNotes] = useState(existing?.notes ?? '')
 
@@ -84,7 +87,7 @@ export function BookingForm({ id }: { id?: string }) {
       timeSlot:
         slotStart && slotEnd ? `${slotStart}-${slotEnd}` : slotStart || slotEnd || '',
       duration: num(duration),
-      cost: num(cost),
+      cost: free ? 0 : num(cost),
       status: status || 'done',
       partners: partners.trim(),
       notes: notes.trim(),
@@ -106,8 +109,8 @@ export function BookingForm({ id }: { id?: string }) {
 
   return (
     <Modal
-      title={existing ? '编辑订场记录' : '记一次订场'}
-      eyebrow={existing ? 'EDIT BOOKING' : 'NEW BOOKING'}
+      title={existing ? '编辑场地记录' : '记一次打球'}
+      eyebrow={existing ? 'EDIT COURT LOG' : 'NEW COURT LOG'}
       onClose={closeModal}
       onSubmit={onSubmit}
       footer={
@@ -116,7 +119,7 @@ export function BookingForm({ id }: { id?: string }) {
             取消
           </Button>
           <SubmitButton>
-            {existing ? '保存修改' : '记下这次订场'}
+            {existing ? '保存修改' : '保存场地记录'}
           </SubmitButton>
         </>
       }
@@ -233,32 +236,6 @@ export function BookingForm({ id }: { id?: string }) {
           onChange={setStatus}
           options={BOOKING_STATUS.map((s) => ({ v: s.id, t: s.label }))}
         />
-        <TextInput
-          label="城市 / 区域"
-          name="city"
-          value={city}
-          onChange={setCity}
-          placeholder="如：珠海 · 香洲"
-        />
-        <TextInput
-          label="详细地址"
-          name="address"
-          value={address}
-          onChange={setAddress}
-          placeholder="街道、门牌、场馆楼层"
-        />
-        <TextInput
-          label="球场定位链接"
-          name="mapUrl"
-          value={mapUrl}
-          onChange={setMapUrl}
-          full
-          placeholder="粘贴地图分享链接，例如 https://…"
-        />
-        <p className="hint" style={{ gridColumn: '1/-1', margin: 0 }}>
-          定位链接可粘贴你在地图 App 里复制的分享地址，列表里点「打开定位 ↗」即可跳转。
-        </p>
-
         <div className="time-range">
           <TextField
             type="time"
@@ -293,17 +270,25 @@ export function BookingForm({ id }: { id?: string }) {
           value={duration}
           onChange={setDuration}
           type="number"
-          min={0}
+          min={status === 'done' ? 1 : 0}
+          required
         />
-        <TextInput
-          label="费用（元）"
-          name="cost"
-          value={cost}
-          onChange={setCost}
-          type="number"
-          min={0}
-          step="0.01"
-        />
+        <div className="court-fee">
+          <TextField
+            label="场地费用（元）"
+            name="cost"
+            value={free ? '0' : cost}
+            onChange={(e) => setCost(e.target.value)}
+            type="number"
+            disabled={free}
+            required={!free}
+            slotProps={{ htmlInput: { min: 0, step: '0.01' } }}
+          />
+          <FormControlLabel
+            control={<Checkbox checked={free} onChange={(e) => setFree(e.target.checked)} />}
+            label="免费场"
+          />
+        </div>
         <TextInput
           label="同行 / 约球对象"
           name="partners"
@@ -311,12 +296,41 @@ export function BookingForm({ id }: { id?: string }) {
           onChange={setPartners}
           placeholder="选填"
         />
+        <p className="hint full" style={{ margin: 0 }}>
+          本场 {fmtHours(num(duration) / 60)} 小时。填写起止时间可自动计算时长，也可以直接输入分钟数。
+        </p>
+        <TextInput
+          label="城市 / 区域"
+          name="city"
+          value={city}
+          onChange={setCity}
+          placeholder="如：珠海 · 香洲"
+        />
+        <TextInput
+          label="详细地址"
+          name="address"
+          value={address}
+          onChange={setAddress}
+          placeholder="街道、门牌、场馆楼层"
+        />
+        <TextInput
+          label="球场定位链接"
+          name="mapUrl"
+          value={mapUrl}
+          onChange={setMapUrl}
+          full
+          placeholder="粘贴地图分享链接，例如 https://…"
+        />
+        <p className="hint" style={{ gridColumn: '1/-1', margin: 0 }}>
+          定位链接可粘贴你在地图 App 里复制的分享地址，列表里点「打开定位 ↗」即可跳转。
+        </p>
+
         <TextArea
           label="备注"
           name="notes"
           value={notes}
           onChange={setNotes}
-          placeholder="灯光、风向、场地状况、订场渠道…"
+          placeholder="灯光、风向、场地状况、预约渠道…"
         />
       </div>
     </Modal>
