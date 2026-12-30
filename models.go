@@ -14,9 +14,10 @@ type User struct {
 }
 
 type Recharge struct {
-	At     string   `json:"at"` // YYYY-MM-DD，兼容旧版带时分的记录
-	Amount float64  `json:"amount"`
-	Hours  *float64 `json:"hours,omitempty"` // 旧记录缺少逐笔学时
+	GiftHours float64  `json:"giftHours,omitempty"` // 赠送学时，不增加充值金额
+	At        string   `json:"at"`                  // YYYY-MM-DD，兼容旧版带时分的记录
+	Amount    float64  `json:"amount"`
+	Hours     *float64 `json:"hours,omitempty"` // 旧记录缺少逐笔学时
 }
 
 // CoachHour 是一个用户在某个教练处的学时账户记录（数据库实体）。
@@ -43,7 +44,7 @@ type CoachHourAccount struct {
 	LessonCount    int     `json:"lessonCount"`    // 计入学时的课程数
 }
 
-// HoursSummary 是当前视图下的学时概况：我的教练账户 + 范围内所有账户（超管可查看/代管）。
+// HoursSummary 是当前视图下的学时概况：我的教练账户 + 范围内账户（其他家庭成员仅可查看学时）。
 type HoursSummary struct {
 	Mine   []CoachHourAccount `json:"mine"`
 	Family []CoachHourAccount `json:"family"`
@@ -97,23 +98,24 @@ type LessonSkill struct {
 }
 
 type Lesson struct {
-	ID         string        `json:"id"`
-	Date       string        `json:"date"`
-	Time       string        `json:"time"`
-	Kind       string        `json:"kind"`
-	Coach      string        `json:"coach"`
-	Duration   int           `json:"duration"`
-	Cost       float64       `json:"cost"` // 旧字段，课程费用改由学时账户充值金额统计
-	BookingID  string        `json:"bookingId"`
-	Mood       int           `json:"mood"`
-	Notes      string        `json:"notes"`
-	NextFocus  string        `json:"nextFocus"`
-	Skills     []LessonSkill `json:"skills"`
-	CountHours bool          `json:"countHours"` // 该堂课是否计入报班学时消耗
-	CreatedAt  string        `json:"createdAt"`
-	FamilyID   string        `json:"familyId,omitempty"`
-	UserID     string        `json:"userId,omitempty"`
-	Owner      string        `json:"owner,omitempty"`
+	HoursAccountID string        `json:"hoursAccountId,omitempty"`
+	ID             string        `json:"id"`
+	Date           string        `json:"date"`
+	Time           string        `json:"time"`
+	Kind           string        `json:"kind"`
+	Coach          string        `json:"coach"`
+	Duration       int           `json:"duration"`
+	Cost           float64       `json:"cost"` // 旧字段，课程费用改由学时账户充值金额统计
+	BookingID      string        `json:"bookingId"`
+	Mood           int           `json:"mood"`
+	Notes          string        `json:"notes"`
+	NextFocus      string        `json:"nextFocus"`
+	Skills         []LessonSkill `json:"skills"`
+	CountHours     bool          `json:"countHours"` // 该堂课是否计入报班学时消耗
+	CreatedAt      string        `json:"createdAt"`
+	FamilyID       string        `json:"familyId,omitempty"`
+	UserID         string        `json:"userId,omitempty"`
+	Owner          string        `json:"owner,omitempty"`
 }
 
 type Booking struct {

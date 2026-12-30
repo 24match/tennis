@@ -60,7 +60,7 @@ export async function apiFetch<T = unknown>(path: string, opts?: FetchOptions): 
   } catch (err) {
     if (err instanceof ApiError) throw err
     if (err instanceof Error && err.name === 'AbortError') {
-      throw new ApiError('请求超时，请确认后端正在运行')
+      throw new ApiError('请求超时，请稍后重试')
     }
     throw new ApiError(err instanceof Error ? err.message : '网络异常')
   } finally {
@@ -87,11 +87,13 @@ export const changePassword = (payload: { oldPassword: string; newPassword: stri
 export const fetchState = (family?: string) =>
   apiFetch<Partial<AppData>>(`/state${family ? `?family=${encodeURIComponent(family)}` : ''}`)
 
-export const replaceState = (payload: unknown) =>
-  apiFetch('/state', { method: 'PUT', body: payload })
+const familyQuery = (family?: string) => family ? `?family=${encodeURIComponent(family)}` : ''
 
-export const writeRecord = (resource: string, rec: unknown, id?: string) =>
-  apiFetch(id ? `/${resource}/${encodeURIComponent(id)}` : `/${resource}`, {
+export const replaceState = (payload: unknown, family?: string) =>
+  apiFetch('/state' + familyQuery(family), { method: 'PUT', body: payload })
+
+export const writeRecord = (resource: string, rec: unknown, id?: string, family?: string) =>
+  apiFetch((id ? `/${resource}/${encodeURIComponent(id)}` : `/${resource}`) + familyQuery(family), {
     method: id ? 'PUT' : 'POST',
     body: rec,
   })
@@ -117,7 +119,7 @@ export const fetchUsers = (familyId: string) =>
     `/users?familyId=${encodeURIComponent(familyId)}`,
   )
 
-export const saveHours = (payload: Omit<CoachHour, 'createdAt'>) => apiFetch('/hours', { method: 'POST', body: payload })
+export const saveHours = (payload: Omit<CoachHour, 'createdAt'>, family?: string) => apiFetch('/hours' + familyQuery(family), { method: 'POST', body: payload })
 
 export const deleteHours = (id: string) =>
   apiFetch(`/hours?id=${encodeURIComponent(id)}`, { method: 'DELETE' })

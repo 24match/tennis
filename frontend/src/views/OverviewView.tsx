@@ -111,9 +111,9 @@ export function OverviewView() {
               <span className="tl-text">
                 <b>{lessonTitle(l)}</b>
                 <small>
-                  {(l.skills || [])
-                    .map((s) => s.name + ' ' + levelLabel(s.level))
-                    .join(' ／ ') || '未记录动作'}
+                  {l.skills?.length ? l.skills.map((s, i) => (
+                    <span key={i}>{s.name} {levelLabel(s.level)}</span>
+                  )) : '未记录动作'}
                 </small>
               </span>
             </div>
@@ -175,11 +175,11 @@ export function OverviewView() {
 
         {isEmpty ? (
           <EmptyBox
-            title={online ? '数据库里还没有记录' : '等待数据库连接'}
+            title={online ? '还没有记录' : '暂时无法加载记录'}
             desc={
               online
-                ? '从第一堂课、第一次打球或第一件装备开始，把这一季的网球都留在 PostgreSQL 里。'
-                : '连上后端后，这里会显示你的课程、场地记录与装备。'
+                ? '从第一堂课、第一次打球或第一件装备开始记录吧。'
+                : '重新连接后，这里会显示你的课程、场地记录与装备。'
             }
             action={
               online && (

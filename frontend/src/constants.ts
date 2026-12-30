@@ -79,7 +79,7 @@ export const VIEW_META: Record<ViewKey, { label: string; eyebrow: string; desc: 
   hours: {
     label: '学时账户',
     eyebrow: 'CLASS HOURS',
-    desc: '按教练管理购买的学时，逐笔记录充值日期、金额和购买学时。记课时自动扣减学时，体验课不计入。',
+    desc: '按教练管理学时，逐笔记录充值日期、金额、购买和赠送学时。记课时自动扣减学时，体验课不计入。',
   },
   data: {
     label: '数据与连接',

@@ -55,7 +55,7 @@ export function CourtsView() {
   }, [bookings, filters.courtType, q])
 
   const onDelete = async (id: string) => {
-    if (!(await askConfirm('确定从数据库删除这条场地记录吗？关联课程会保留。', { title: '确认操作', destructive: true }))) return
+    if (!(await askConfirm('确定删除这条场地记录吗？关联课程会保留。', { title: '确认操作', destructive: true }))) return
     await removeRecord('bookings', id)
   }
 

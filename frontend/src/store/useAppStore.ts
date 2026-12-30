@@ -171,7 +171,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch (err) {
       const message = err instanceof Error ? err.message : '无法连接后端'
       set({ lastError: message, online: false, authMode: 'login' })
-      get().showToast('无法连接后端：' + message, 'error')
+      get().showToast('暂时无法连接，请稍后重试。', 'error')
     } finally {
       set({ initializing: false })
     }
@@ -185,7 +185,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch (err) {
       const message = err instanceof Error ? err.message : '读取失败'
       set({ online: false, lastError: message })
-      if (!quiet) get().showToast('读取数据库失败：' + message, 'error')
+      if (!quiet) get().showToast('加载记录失败，请稍后重试。', 'error')
       return false
     }
   },
@@ -290,8 +290,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   saveLesson: async (rec, id) => {
     const ok = await get().commit(
-      () => api.writeRecord('lessons', { ...rec, id: id || rec.id || uid() }, id),
-      id ? '课程记录已更新' : '这堂课已写入数据库',
+      () => api.writeRecord('lessons', rec, id, get().familyView),
+      id ? '课程记录已更新' : '这堂课已保存',
     )
     if (ok) get().closeModal()
     return ok
@@ -324,11 +324,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     return ok
   },
 
-  removeRecord: async (resource, id, okMsg = '已从数据库删除') =>
+  removeRecord: async (resource, id, okMsg = '记录已删除') =>
     get().commit(() => api.deleteRecord(resource, id), okMsg),
 
   saveHoursAccount: async (payload) => {
-    const ok = await get().commit(() => api.saveHours(payload), '教练学时已保存')
+    const ok = await get().commit(() => api.saveHours(payload, get().familyView), '教练学时已保存')
     if (ok) get().closeModal()
     return ok
   },
@@ -380,7 +380,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         throw new Error('文件格式不正确')
       }
       if (!window.confirm('导入会用文件内容覆盖数据库中的全部记录，确定继续吗？')) return
-      await get().commit(() => api.replaceState(normalize(d)), '导入成功，已写入数据库')
+      await get().commit(() => api.replaceState(normalize(d), get().familyView), '导入成功，已写入数据库')
     } catch (err) {
       const message = err instanceof Error ? err.message : '导入失败'
       get().showToast('导入失败：' + message, 'error')
@@ -389,7 +389,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   loadDemo: async () => {
     const demo = buildDemo(get().data.skills)
-    return get().commit(() => api.replaceState(demo), '演示数据已写入数据库')
+    return get().commit(() => api.replaceState(demo, get().familyView), '演示数据已写入数据库')
   },
 
   clearAll: async () => {
@@ -403,7 +403,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           lessons: [],
           bookings: [],
           rackets: [],
-        }),
+        }, get().familyView),
       '数据库记录已清空',
     )
   },

@@ -13,7 +13,9 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
   const openModal = useAppStore((s) => s.openModal)
   const removeHoursAccount = useAppStore((s) => s.removeHoursAccount)
 
+  const canManage = useAppStore((s) => mine || s.data.me?.role === 'super')
   const total = num(acc.totalHours)
+  const gifted = (acc.recharges ?? []).reduce((sum, r) => sum + Math.round(num(r.giftHours) * 100), 0) / 100
   const used = num(acc.usedHours)
   const left = num(acc.remainingHours)
   const pct = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0
@@ -72,7 +74,8 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
 
       <div className="hours-figures">
         <span>
-          购买总学时 <b>{fmtHours(total)} h</b>
+          总学时 <b>{fmtHours(total)} h</b>
+          {gifted > 0 && <>（含赠送 {fmtHours(gifted)} h）</>}
         </span>
         <span>
           已消耗 <b>{fmtHours(used)} h</b>
@@ -80,9 +83,7 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
         <span>
           剩余 <b>{fmtHours(left)} h</b>
         </span>
-        <span>
-          累计充值 <b>{money(acc.totalCost)}</b>
-        </span>
+        {canManage && <span>累计充值 <b>{money(acc.totalCost)}</b></span>}
       </div>
 
       {est && <p className="hours-est">{est}</p>}
@@ -91,16 +92,28 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
         <div className="recharge-history">
           <b>充值记录 · {acc.recharges.length} 笔</b>
           {[...acc.recharges].sort((a, b) => b.at.localeCompare(a.at)).map((r, i) => (
-            <div key={i}>
-              {r.at ? <time dateTime={r.at.slice(0, 10)}>{r.at.slice(0, 10)}</time> : <Tag>待补日期</Tag>}
-              <span>{r.hours == null && acc.recharges?.length !== 1 ? '待补学时' : fmtHours(r.hours ?? acc.totalHours) + ' 小时'}</span>
+            <div className="recharge-entry" key={i}>
+              <div>{r.at ? <time dateTime={r.at.slice(0, 10)}>{r.at.slice(0, 10)}</time> : <Tag>待补日期</Tag>}</div>
+              <div className="recharge-hours">
+                <span>
+                  {r.hours == null && acc.recharges?.length !== 1
+                    ? '待补学时'
+                    : `购买 ${fmtHours(r.hours ?? acc.totalHours)} 小时`}
+                </span>
+                {num(r.giftHours) > 0 && (
+                  <span className="recharge-gift">
+                    <b>赠送 {fmtHours(r.giftHours)} 小时</b>
+                    场地费自付
+                  </span>
+                )}
+              </div>
               <strong>{money(r.amount)}</strong>
             </div>
           ))}
         </div>
       )}
 
-      <div className="card-actions hours-edit">
+      {canManage && <div className="card-actions hours-edit">
         <Button variant="contained" size="small" onClick={() => openModal({ kind: 'hours', id: acc.id, addRecharge: true })}>
           ＋ 充值
         </Button>
@@ -110,7 +123,7 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
         <Button variant="outlined" size="small" color="error" onClick={onDelete}>
           删除
         </Button>
-      </div>
+      </div>}
     </div>
   )
 }
@@ -120,9 +133,7 @@ export function HoursView() {
   const me = useAppStore((s) => s.data.me)
   const openModal = useAppStore((s) => s.openModal)
 
-  const isSuper = me?.role === 'super'
-  // 超管可查看/代管当前范围内其他成员的账户
-  const others = isSuper ? family.filter((a) => a.userId !== me?.id) : []
+  const others = family.filter((a) => a.userId !== me?.id)
 
   return (
     <section className="view">
@@ -146,7 +157,7 @@ export function HoursView() {
               <HoursCard key={a.id} acc={a} mine />
             ))}
           </>
-        ) : (
+        ) : !others.length && (
           <EmptyBox
             title="还没有教练学时账户"
             desc="点右上角「添加教练学时」，按教练建立账户并填写购买的总学时。"
@@ -171,7 +182,7 @@ export function HoursView() {
         )}
 
         <p className="hint" style={{ margin: '16px 0 0' }}>
-          一个教练一个学时账户，按该教练名下的课程时长自动扣减；体验课始终不扣，自主练习等可在记课时取消「计入学时」勾选。修改总学时会立即重算剩余。
+          记课时可选择自己或家人的学时账户。只有选中的账户会扣减学时，体验课、自主练习和未勾选「计入报班学时」的课程不扣减。
         </p>
       </div>
     </section>

@@ -410,7 +410,6 @@ function renderConnection(){
     badge.className = 'badge' + (online ? '' : ' err');
     badge.textContent = online ? '已连接 · PostgreSQL' : '未连接';
   }
-  $('#footerStatus').textContent = online ? '所有记录实时读写 PostgreSQL' : '未连接数据库 · 请启动 Go 服务';
   const ver = $('#footerVersion');
   if (ver) ver.textContent = appVersion ? '· ' + appVersion : '';
   const banner = $('#connBanner');

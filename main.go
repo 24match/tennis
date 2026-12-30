@@ -17,7 +17,7 @@ import (
 )
 
 // appVersion 是应用版本号。每次发布只需改这一处：health 接口与页面页脚都会同步显示。
-const appVersion = "v2026.12.28.2"
+const appVersion = "v2026.12.30.1"
 
 //go:embed schema.sql
 var schemaSQL string

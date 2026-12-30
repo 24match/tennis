@@ -132,6 +132,7 @@ export function buildDemo(skills: Skill[]): {
         id: 'ch-demo-1',
         coach: '王教练',
         totalHours: 20,
+        recharges: [{ at: '2026-10-20', amount: 750, hours: 18, giftHours: 2 }],
         totalCost: 750,
         note: '春季私教课包',
         createdAt: '2026-10-20T10:00:00',

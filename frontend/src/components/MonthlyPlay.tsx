@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '@mui/material'
 import type { Booking } from '../types'
 import { fmtHours } from '../utils/format'
-import { monthlyPlay } from '../utils/play'
+import { dailyPlay, monthlyPlay } from '../utils/play'
 import { MonthlyBars, MonthlyPanel } from './MonthlyChart'
 
 const metrics = {
@@ -17,8 +17,8 @@ export function MonthlyPlay({ sessions, onAdd }: { sessions: Booking[]; onAdd: (
   const [metric, setMetric] = useState<Metric>('minutes')
   const current = metrics[metric]
   return (
-    <MonthlyPanel title="打球统计" entries={sessions}>
-      {({ start, end }) => {
+    <MonthlyPanel title="打球统计" entries={sessions} enableCalendar>
+      {({ start, end, calendar }) => {
         const { total, months } = monthlyPlay(sessions, start, end)
         return (
           <>
@@ -30,7 +30,19 @@ export function MonthlyPlay({ sessions, onAdd }: { sessions: Booking[]; onAdd: (
                 </button>
               ))}
             </div>
-            {total.count ? (
+            {calendar ? (
+              <div className="play-calendar">
+                {['一', '二', '三', '四', '五', '六', '日'].map((d) => <span key={d}>周{d}</span>)}
+                {dailyPlay(sessions, start, end).map((day, i) => (
+                  <div key={day.key} className={day.count ? 'played' : undefined}
+                    style={{ gridColumnStart: i === 0 ? calendar.leading + 1 : undefined }}
+                    aria-label={`${day.key} 打球 ${day.count} 次`}>
+                    <span>{Number(day.key.slice(-2))}</span>
+                    <b>{day.count ? metric === 'days' ? '✓' : current.display(day[metric]) : '–'}</b>
+                  </div>
+                ))}
+              </div>
+            ) : total.count ? (
               <MonthlyBars
                 key={start + end}
                 months={months}
@@ -48,7 +60,7 @@ export function MonthlyPlay({ sessions, onAdd }: { sessions: Booking[]; onAdd: (
               />
             ) : <p className="hint">所选日期内还没有已完成的场地记录。</p>}
             <div className="play-footer">
-              <span>点击指标切换图表。只统计截至今天已完成的场地记录，免费场也计入。同一天打多场只算一天。</span>
+              <span>{calendar ? `绿色表示打过球的日期，当前显示${current.label}（${current.unit}）。` : '点击指标切换图表。'}只统计截至今天已完成的场地记录，免费场也计入。同一天打多场只算一天。</span>
               <Button size="small" variant="outlined" onClick={onAdd}>＋ 记一次打球</Button>
             </div>
           </>

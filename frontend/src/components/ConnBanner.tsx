@@ -27,9 +27,7 @@ export function ConnBanner() {
     <div className="conn-banner" role={lastError ? 'alert' : 'status'} aria-live="polite">
       <span className="conn-dot" aria-hidden="true" />
       <span>
-        {lastError
-          ? `连接数据库失败：${lastError}。请在项目目录执行 go run . 启动后端。`
-          : '正在连接数据库…'}
+        {lastError ? '暂时无法连接，请稍后重试。' : '正在连接…'}
       </span>
       <Button variant="outlined" size="small" onClick={retry} loading={retrying} disabled={retrying}>
         重新连接

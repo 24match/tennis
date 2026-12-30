@@ -174,6 +174,41 @@ func superNeedsFamily(sc scope) bool {
 	return sc.me != nil && sc.me.Role == "super" && sc.family == ""
 }
 
+// 校验扣减账户与课程同属一个家庭，锁定账户直到课程和动作一起写完。
+func saveLesson(ctx context.Context, db *sql.DB, l *Lesson) (int, error) {
+	if l.Duration < 0 {
+		return http.StatusBadRequest, fmt.Errorf("课程时长不能为负数")
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	defer tx.Rollback()
+	if l.HoursAccountID != "" {
+		err = tx.QueryRowContext(ctx, `SELECT c.coach FROM coach_hours c JOIN users u ON u.id=c.user_id
+			WHERE c.id=$1 AND c.family_id=$2 AND $2<>'' AND (u.family_id=$2 OR u.role='super') FOR SHARE OF c`,
+			l.HoursAccountID, l.FamilyID).Scan(&l.Coach)
+		if err == sql.ErrNoRows {
+			// 账户删除后仍能编辑原课程，不将其转扣给同名教练。
+			err = tx.QueryRowContext(ctx, `SELECT coach FROM lessons WHERE id=$1 AND user_id=$2 AND family_id=$3 AND hours_account_id=$4`,
+				l.ID, l.UserID, l.FamilyID, l.HoursAccountID).Scan(&l.Coach)
+			if err == sql.ErrNoRows {
+				return http.StatusForbidden, fmt.Errorf("请选择本家庭的有效学时账户")
+			}
+		}
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+	}
+	if err = upsertLesson(ctx, tx, *l); err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if err := tx.Commit(); err != nil {
+		return http.StatusInternalServerError, err
+	}
+	return http.StatusOK, nil
+}
+
 // collectionHandler 处理 /api/{resource} 的列表与新增。
 func collectionHandler(db *sql.DB, resource string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -210,9 +245,8 @@ func collectionHandler(db *sql.DB, resource string) http.HandlerFunc {
 				if !decodeJSON(w, r, &v) {
 					return
 				}
-				if v.ID == "" {
-					v.ID = newID()
-				}
+				v.ID = newID()
+				v.FamilyID, v.UserID = "", ""
 				if v.CreatedAt == "" {
 					v.CreatedAt = time.Now().UTC().Format(time.RFC3339)
 				}
@@ -221,8 +255,8 @@ func collectionHandler(db *sql.DB, resource string) http.HandlerFunc {
 				}
 				v.Cost = 0
 				tagOwner(sc, &v.FamilyID, &v.UserID)
-				if err := upsertLesson(ctx, db, v); err != nil {
-					writeErr(w, http.StatusInternalServerError, err)
+				if status, err := saveLesson(ctx, db, &v); err != nil {
+					writeErr(w, status, err)
 					return
 				}
 				writeJSON(w, http.StatusCreated, v)
@@ -348,12 +382,16 @@ func itemHandler(db *sql.DB, resource string) http.HandlerFunc {
 					writeErr(w, http.StatusForbidden, fmt.Errorf("只能修改自己的记录"))
 					return
 				}
+				if !found {
+					writeErr(w, http.StatusNotFound, fmt.Errorf("课程不存在"))
+					return
+				}
 				v.ID = id
 				v.Cost = 0
 				v.FamilyID, v.UserID = fam, uid
 				tagOwner(sc, &v.FamilyID, &v.UserID)
-				if err := upsertLesson(ctx, db, v); err != nil {
-					writeErr(w, http.StatusInternalServerError, err)
+				if status, err := saveLesson(ctx, db, &v); err != nil {
+					writeErr(w, status, err)
 					return
 				}
 				writeJSON(w, http.StatusOK, v)
@@ -527,6 +565,13 @@ func hoursHandler(db *sql.DB) http.HandlerFunc {
 				return
 			}
 			familyID = fam.String
+			if target == sc.me.ID && sc.me.Role == "super" && in.ID == "" {
+				if sc.family == "" {
+					writeErr(w, http.StatusBadRequest, fmt.Errorf("请先选择家庭"))
+					return
+				}
+				familyID = sc.family
+			}
 
 			// 编辑已有账户：按 id 更新，而不是靠 (user_id, coach) 冲突。
 			// 否则改名后 (user,新教练) 不冲突会走 INSERT，带着旧 id 触发主键冲突。
@@ -590,8 +635,9 @@ func hoursHandler(db *sql.DB) http.HandlerFunc {
 				// 改教练名时同步更新该用户课程里的教练名，保证已消耗学时不丢失
 				if renamed {
 					if _, err := tx.ExecContext(ctx,
-						`UPDATE lessons SET coach=$1 WHERE user_id=$2 AND coach=$3`,
-						in.Coach, target, strings.TrimSpace(oldCoach)); err != nil {
+						`UPDATE lessons SET coach=$1 WHERE (hours_account_id=$4 AND family_id=$5)
+						 OR (hours_account_id='' AND user_id=$2 AND btrim(coach)=$3)`,
+						in.Coach, target, strings.TrimSpace(oldCoach), in.ID, familyID); err != nil {
 						writeErr(w, http.StatusInternalServerError, err)
 						return
 					}

@@ -20,6 +20,7 @@ import {
 
 export function LessonsView() {
   const lessons = useAppStore((s) => s.data.lessons)
+  const accounts = useAppStore((s) => s.data.hours?.family)
   const bookings = useAppStore((s) => s.data.bookings)
   const filters = useAppStore((s) => s.filters)
   const setFilter = useAppStore((s) => s.setFilter)
@@ -47,7 +48,7 @@ export function LessonsView() {
   }, [lessons, q])
 
   const onDelete = async (id: string) => {
-    if (!(await askConfirm('确定从数据库删除这堂课程记录吗？', { title: '确认操作', destructive: true }))) return
+    if (!(await askConfirm('确定删除这堂课程记录吗？', { title: '确认操作', destructive: true }))) return
     await removeRecord('lessons', id)
   }
 
@@ -87,6 +88,7 @@ export function LessonsView() {
         ) : (
           list.map((l) => {
             const d = dateParts(l.date)
+            const account = accounts?.find((a) => a.id === l.hoursAccountId)
             const bk = bookings.find((b) => b.id === l.bookingId)
             // 编号沿用原始顺序（未排序）的次序，与旧版保持一致
             const no = String(lessons.length - lessons.findIndex((x) => x.id === l.id)).padStart(3, '0')
@@ -109,6 +111,9 @@ export function LessonsView() {
                       <div className="lesson-title">{lessonTitle(l)}</div>
                       <div className="lesson-meta">
                         <span>{num(l.duration)} 分钟</span>
+                        {account && l.countHours && l.kind !== '体验课' && l.kind !== '自主练习' && (
+                          <span>扣减 {account.displayName} 的学时</span>
+                        )}
                         {bk ? (
                           <span>
                             {bk.name} · {typeOf(bk.type).label}

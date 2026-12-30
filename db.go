@@ -157,20 +157,26 @@ func upsertSkill(ctx context.Context, q execer, s Skill) error {
 func upsertLesson(ctx context.Context, q execer, l Lesson) error {
 	// 课程费用已迁移到教练学时账户，保留数据库字段只为兼容旧数据结构。
 	l.Cost = 0
-	_, err := q.ExecContext(ctx, `
+	result, err := q.ExecContext(ctx, `
 		INSERT INTO lessons (id, lesson_date, start_time, kind, coach, duration_min, cost,
-		                     booking_id, mood, notes, next_focus, count_hours, created_at, family_id, user_id)
-		VALUES ($1,$2::date,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::timestamptz,$14,$15)
+		                     booking_id, mood, notes, next_focus, count_hours, created_at, family_id, user_id, hours_account_id)
+		VALUES ($1,$2::date,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::timestamptz,$14,$15,$16)
 		ON CONFLICT (id) DO UPDATE SET
 			lesson_date=EXCLUDED.lesson_date, start_time=EXCLUDED.start_time,
 			kind=EXCLUDED.kind, coach=EXCLUDED.coach, duration_min=EXCLUDED.duration_min,
 			cost=EXCLUDED.cost, booking_id=EXCLUDED.booking_id, mood=EXCLUDED.mood,
 			notes=EXCLUDED.notes, next_focus=EXCLUDED.next_focus, count_hours=EXCLUDED.count_hours,
-			family_id=EXCLUDED.family_id, user_id=EXCLUDED.user_id, updated_at=now()`,
+			hours_account_id=EXCLUDED.hours_account_id, updated_at=now()
+			WHERE lessons.family_id=EXCLUDED.family_id AND lessons.user_id=EXCLUDED.user_id`,
 		l.ID, dateOrToday(l.Date), l.Time, l.Kind, l.Coach, l.Duration, l.Cost,
-		l.BookingID, l.Mood, l.Notes, l.NextFocus, l.CountHours, tsOrNow(l.CreatedAt), l.FamilyID, l.UserID)
+		l.BookingID, l.Mood, l.Notes, l.NextFocus, l.CountHours, tsOrNow(l.CreatedAt), l.FamilyID, l.UserID, l.HoursAccountID)
 	if err != nil {
 		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return fmt.Errorf("课程归属不匹配")
 	}
 	if _, err := q.ExecContext(ctx, `DELETE FROM lesson_skills WHERE lesson_id=$1`, l.ID); err != nil {
 		return err
@@ -293,19 +299,26 @@ func (c *CoachHour) prepareRecharges() (interface{}, error) {
 			c.Recharges[i].At = date.Format("2006-01-02")
 		}
 		cents := math.Round(r.Amount * 100)
+		gift := math.Round(r.GiftHours * 100)
+		if r.GiftHours < 0 || gift > 9999999999 || math.Abs(r.GiftHours*100-gift) > 0.00001 {
+			return nil, fmt.Errorf("赠送学时不能为负数，最多保留两位小数")
+		}
+		if r.Hours == nil && gift > 0 {
+			return nil, fmt.Errorf("请填写购买学时，纯赠送请填 0")
+		}
 		if r.Hours != nil {
 			h := math.Round(*r.Hours * 100)
 			if h < 0 || h > 9999999999 || math.Abs(*r.Hours*100-h) > 0.00001 {
 				return nil, fmt.Errorf("购买学时不能为负数，最多保留两位小数")
 			}
-			hundredths += int64(h)
+			hundredths += int64(h) + int64(gift)
 			withHours++
 		}
 		if cents < 0 || cents > 999999999999 || math.Abs(r.Amount*100-cents) > 0.0001 {
 			return nil, fmt.Errorf("充值金额不能为负数，最多保留两位小数")
 		}
-		if cents == 0 && (r.Hours == nil || *r.Hours == 0) {
-			return nil, fmt.Errorf("请填写充值金额或购买学时")
+		if cents == 0 && gift == 0 && (r.Hours == nil || *r.Hours == 0) {
+			return nil, fmt.Errorf("请填写充值金额、购买学时或赠送学时")
 		}
 		total += int64(cents)
 	}
@@ -358,6 +371,20 @@ func consumptionKey(userID, coach string) string {
 	return userID + "\x00" + strings.TrimSpace(coach)
 }
 
+func accountKey(family, id string) string {
+	return "\x00" + family + "\x00" + id
+}
+
+func lessonHoursKey(l Lesson) string {
+	if !l.CountHours || l.UserID == "" || l.Kind == "体验课" || l.Kind == "自主练习" {
+		return ""
+	}
+	if l.HoursAccountID != "" {
+		return accountKey(l.FamilyID, l.HoursAccountID)
+	}
+	return consumptionKey(l.UserID, l.Coach)
+}
+
 // accountOf 由一条教练账户和累计消耗算出完整学时账户。
 func accountOf(c CoachHour, name string, usedMin, count int) CoachHourAccount {
 	used := float64(usedMin) / 60.0 // 分钟 → 小时
@@ -372,7 +399,7 @@ func accountOf(c CoachHour, name string, usedMin, count int) CoachHourAccount {
 }
 
 // readHoursSummary 读取当前可见范围内的教练学时账户，结合课程按「用户+教练」累计消耗。
-// 普通成员只看自己名下的教练账户；超管看当前家庭（或全部家庭）的所有账户。
+// 普通成员可以查看同家庭成员的学时，不返回其充值明细和备注。
 func readHoursSummary(ctx context.Context, db *sql.DB, sc scope, usedByKey, cntByKey map[string]int) (HoursSummary, error) {
 	hs := HoursSummary{Mine: []CoachHourAccount{}, Family: []CoachHourAccount{}}
 	if sc.me == nil {
@@ -381,14 +408,14 @@ func readHoursSummary(ctx context.Context, db *sql.DB, sc scope, usedByKey, cntB
 
 	q := `SELECT c.id, c.user_id, c.family_id, c.coach, c.total_hours, c.total_cost, c.note, c.recharges, c.updated_at::text,
 	             to_char(c.created_at,'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-	             COALESCE(u.display_name,u.username,''), COALESCE(f.name,'')
+	             COALESCE(NULLIF(u.display_name,''),u.username,''), COALESCE(f.name,'')
 	      FROM coach_hours c
 	      LEFT JOIN users u ON u.id=c.user_id
 	      LEFT JOIN families f ON f.id=c.family_id`
 	args := []interface{}{}
 	if sc.me.Role != "super" {
-		q += ` WHERE c.user_id=$1`
-		args = append(args, sc.me.ID)
+		q += ` WHERE c.user_id=$1 OR ($2<>'' AND c.family_id=$2 AND (u.family_id=$2 OR u.role='super'))`
+		args = append(args, sc.me.ID, sc.me.FamilyID)
 	} else if sc.family != "" {
 		q += ` WHERE c.family_id=$1`
 		args = append(args, sc.family)
@@ -420,7 +447,11 @@ func readHoursSummary(ctx context.Context, db *sql.DB, sc scope, usedByKey, cntB
 			name = famName
 		}
 		key := consumptionKey(c.UserID, c.Coach)
-		acc := accountOf(c, name, usedByKey[key], cntByKey[key])
+		explicit := accountKey(c.FamilyID, c.ID)
+		if sc.me.Role != "super" && c.UserID != sc.me.ID {
+			c = CoachHour{ID: c.ID, UserID: c.UserID, FamilyID: c.FamilyID, Coach: c.Coach, TotalHours: c.TotalHours}
+		}
+		acc := accountOf(c, name, usedByKey[key]+usedByKey[explicit], cntByKey[key]+cntByKey[explicit])
 		hs.Family = append(hs.Family, acc)
 		if c.UserID == sc.me.ID {
 			hs.Mine = append(hs.Mine, acc)
@@ -509,7 +540,7 @@ func readStateFor(ctx context.Context, db *sql.DB, sc scope) (State, error) {
 	rows, err = db.QueryContext(ctx, `SELECT id,
 		to_char(lesson_date,'YYYY-MM-DD'), start_time, kind, coach, duration_min, cost::float8,
 		booking_id, mood, notes, next_focus, to_char(created_at,'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-		family_id, user_id, count_hours
+		family_id, user_id, count_hours, hours_account_id
 		FROM lessons ORDER BY lesson_date DESC, created_at DESC`)
 	if err != nil {
 		return st, err
@@ -518,14 +549,13 @@ func readStateFor(ctx context.Context, db *sql.DB, sc scope) (State, error) {
 		var l Lesson
 		if err := rows.Scan(&l.ID, &l.Date, &l.Time, &l.Kind, &l.Coach, &l.Duration, &l.Cost,
 			&l.BookingID, &l.Mood, &l.Notes, &l.NextFocus, &l.CreatedAt,
-			&l.FamilyID, &l.UserID, &l.CountHours); err != nil {
+			&l.FamilyID, &l.UserID, &l.CountHours, &l.HoursAccountID); err != nil {
 			rows.Close()
 			return st, err
 		}
 		l.Skills = []LessonSkill{}
 		// 体验课强制不计学时；其余按用户勾选决定是否消耗对应教练的学时
-		if l.CountHours && l.UserID != "" && l.Kind != "体验课" {
-			key := consumptionKey(l.UserID, l.Coach)
+		if key := lessonHoursKey(l); key != "" {
 			usedByKey[key] += l.Duration
 			cntByKey[key]++
 		}
@@ -680,7 +710,9 @@ func readStateFor(ctx context.Context, db *sql.DB, sc scope) (State, error) {
 	st.Summary = sum
 	// 导出备份需要原始学时账户记录（可见范围内）
 	for _, acc := range hours.Family {
-		st.CoachHours = append(st.CoachHours, acc.CoachHour)
+		if sc.detailVisible(acc.FamilyID, acc.UserID) {
+			st.CoachHours = append(st.CoachHours, acc.CoachHour)
+		}
 	}
 	return st, nil
 }
@@ -694,7 +726,7 @@ func applyStateFor(ctx context.Context, db *sql.DB, st State, sc scope) error {
 	// 超级管理员不属于任何家庭：录入/导入前必须先选中一个家庭，
 	// 否则写入的记录会没有家庭归属（清空操作不受此限制）。
 	if sc.me.Role == "super" && sc.family == "" &&
-		(len(st.Lessons) > 0 || len(st.Bookings) > 0 || len(st.Rackets) > 0) {
+		(len(st.Lessons) > 0 || len(st.Bookings) > 0 || len(st.Rackets) > 0 || len(st.CoachHours) > 0) {
 		return fmt.Errorf("请先在上方选择一个家庭，再导入数据")
 	}
 	tx, err := db.BeginTx(ctx, nil)
@@ -747,31 +779,57 @@ func applyStateFor(ctx context.Context, db *sql.DB, st State, sc scope) error {
 			return err
 		}
 	}
+	// 恢复家庭备份时保留各条记录的归属，演示数据默认归导入人。
+	restoreOwner := func(uid string) (string, error) {
+		if uid == "" || uid == sc.me.ID {
+			return sc.me.ID, nil
+		}
+		var ok bool
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND family_id=$2)`, uid, sameFamily).Scan(&ok)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return "", fmt.Errorf("备份中的成员不属于当前家庭")
+		}
+		return uid, nil
+	}
 	for _, l := range st.Lessons {
 		l.FamilyID = sameFamily
-		l.UserID = sc.me.ID
+		l.UserID, err = restoreOwner(l.UserID)
+		if err != nil {
+			return err
+		}
 		if err := upsertLesson(ctx, tx, l); err != nil {
 			return err
 		}
 	}
 	for _, b := range st.Bookings {
 		b.FamilyID = sameFamily
-		b.UserID = sc.me.ID
+		b.UserID, err = restoreOwner(b.UserID)
+		if err != nil {
+			return err
+		}
 		if err := upsertBooking(ctx, tx, b); err != nil {
 			return err
 		}
 	}
 	for _, r := range st.Rackets {
 		r.FamilyID = sameFamily
-		r.UserID = sc.me.ID
+		r.UserID, err = restoreOwner(r.UserID)
+		if err != nil {
+			return err
+		}
 		if err := upsertRacket(ctx, tx, r); err != nil {
 			return err
 		}
 	}
 	for _, c := range st.CoachHours {
 		c.FamilyID = sameFamily
-		c.UserID = sc.me.ID
-		c.ID = "" // 导入时生成新 id，避免导入旧 id 冲突
+		c.UserID, err = restoreOwner(c.UserID)
+		if err != nil {
+			return err
+		}
 		if err := insertCoachHour(ctx, tx, c); err != nil {
 			return err
 		}

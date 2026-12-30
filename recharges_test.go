@@ -56,3 +56,40 @@ func TestRechargeHours(t *testing.T) {
 		}
 	}
 }
+
+func TestGiftHours(t *testing.T) {
+	paid, zero := 10.25, 0.0
+	c := CoachHour{Recharges: []Recharge{
+		{Hours: &paid, GiftHours: 1.25, Amount: 500},
+		{Hours: &zero, GiftHours: 0.5},
+	}}
+	for i := 0; i < 2; i++ {
+		if _, err := c.prepareRecharges(); err != nil || c.TotalHours != 12 || c.TotalCost != 500 {
+			t.Fatalf("gift counted incorrectly: %+v, %v", c, err)
+		}
+	}
+	for _, gift := range []float64{-1, 0.001, 99999999.99} {
+		c.Recharges[0].GiftHours = gift
+		if _, err := c.prepareRecharges(); err == nil {
+			t.Errorf("accepted invalid gift %v", gift)
+		}
+	}
+}
+
+func TestSharedLessonHours(t *testing.T) {
+	l := Lesson{FamilyID: "f", UserID: "a", Coach: " 王教练 ", CountHours: true}
+	if lessonHoursKey(l) != consumptionKey("a", "王教练") {
+		t.Fatal("legacy match failed")
+	}
+	l.HoursAccountID = "b-account"
+	if lessonHoursKey(l) != accountKey("f", "b-account") || lessonHoursKey(l) == accountKey("other", "b-account") {
+		t.Fatal("wrong account")
+	}
+	for _, kind := range []string{"自主练习", "体验课", "私教课"} {
+		l.Kind = kind
+		l.CountHours = kind != "私教课"
+		if lessonHoursKey(l) != "" {
+			t.Errorf("unexpected deduction for %s", kind)
+		}
+	}
+}

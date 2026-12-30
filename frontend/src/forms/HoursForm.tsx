@@ -4,10 +4,44 @@ import { SubmitButton } from '../components/ui/SubmitButton'
 import { TextArea, TextInput } from '../components/ui/fields'
 import { useAppStore } from '../store/useAppStore'
 import { fmtHours, money, num, sumCost, todayStr, uid } from '../utils/format'
-import { Button, TextField } from '@mui/material'
+import { Button, ClickAwayListener, IconButton, InputAdornment, TextField, Tooltip } from '@mui/material'
+import HelpOutlineRoundedIcon from '@mui/icons-material/HelpOutlineRounded'
+
+function GiftHoursHelp() {
+  const [open, setOpen] = useState(false)
+  return (
+    <ClickAwayListener onClickAway={() => setOpen(false)}>
+      <span style={{ display: 'inline-flex' }}>
+        <Tooltip
+          arrow
+          placement="top"
+          title="使用赠送学时上课时，场地费需自付。请在「场地记录」中单独记账。"
+          open={open}
+          onOpen={() => setOpen(true)}
+          onClose={() => setOpen(false)}
+          disableHoverListener
+          disableTouchListener
+          describeChild
+        >
+          <IconButton
+            type="button"
+            size="small"
+            edge="end"
+            aria-label="赠送学时说明"
+            onPointerEnter={(e) => { if (e.pointerType === 'mouse') setOpen(true) }}
+            onPointerLeave={(e) => { if (e.pointerType === 'mouse') setOpen(false) }}
+            onClick={() => setOpen(true)}
+          >
+            <HelpOutlineRoundedIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      </span>
+    </ClickAwayListener>
+  )
+}
 
 function newRecharge() {
-  return { key: uid(), at: todayStr(), amount: '', hours: '', legacy: false, missingHours: false }
+  return { key: uid(), at: todayStr(), amount: '', hours: '', giftHours: '', legacy: false, missingHours: false }
 }
 
 export function HoursForm({ id, addRecharge }: { id?: string; addRecharge?: boolean }) {
@@ -27,22 +61,23 @@ export function HoursForm({ id, addRecharge }: { id?: string; addRecharge?: bool
   const [rows, setRows] = useState(() => {
     const saved = (acc.recharges || []).map((r) => ({
       key: uid(), at: r.at.slice(0, 10), amount: String(r.amount), legacy: !r.at,
+      giftHours: String(r.giftHours ?? ''),
       missingHours: !!needsSplit && r.hours == null,
       hours: String(r.hours ?? (needsSplit ? '' : acc.totalHours)),
     }))
     if (!saved.length && acc.totalHours > 0) {
-      saved.push({ key: uid(), at: '', amount: '0', hours: String(acc.totalHours), legacy: true, missingHours: false })
+      saved.push({ key: uid(), at: '', amount: '0', hours: String(acc.totalHours), giftHours: '', legacy: true, missingHours: false })
     }
     return addRecharge || !id ? [newRecharge(), ...saved] : saved
   })
   const pending = rows.some((r) => r.missingHours && !r.hours)
   const totalHours = rows.reduce((n, r) => {
     if (pending && r.missingHours) return n
-    return n + Math.round(num(r.hours) * 100)
+    return n + Math.round(num(r.hours) * 100) + Math.round(num(r.giftHours) * 100)
   }, pending ? Math.round(acc.totalHours * 100) : 0) / 100
   const remaining = totalHours - num(acc.usedHours)
   const totalCost = sumCost(rows.map((r) => r.amount))
-  const update = (key: string, patch: { at?: string; amount?: string; hours?: string }) =>
+  const update = (key: string, patch: { at?: string; amount?: string; hours?: string; giftHours?: string }) =>
     setRows((prev) => prev.map((r) => r.key === key ? { ...r, ...patch } : r))
   const [note, setNote] = useState(acc.note || '')
 
@@ -67,7 +102,7 @@ export function HoursForm({ id, addRecharge }: { id?: string; addRecharge?: bool
       totalHours,
       totalCost,
       revision: acc.revision,
-      recharges: rows.map((r) => ({ at: r.at, amount: num(r.amount), hours: num(r.hours) })),
+      recharges: rows.map((r) => ({ at: r.at, amount: num(r.amount), hours: num(r.hours), giftHours: num(r.giftHours) })),
       note: note.trim(),
     })
   }
@@ -111,11 +146,11 @@ export function HoursForm({ id, addRecharge }: { id?: string; addRecharge?: bool
         )}
 
         <TextField
-          label="购买总学时（小时）"
+          label="总学时（小时）"
           name="totalHours"
           value={fmtHours(totalHours)}
           slotProps={{ input: { readOnly: true } }}
-          helperText={pending ? '补齐前沿用原账户学时' : '按每笔购买学时自动合计'}
+          helperText={pending ? '补齐前沿用原账户学时' : '购买学时与赠送学时之和'}
         />
 
         <div className="full">
@@ -125,6 +160,9 @@ export function HoursForm({ id, addRecharge }: { id?: string; addRecharge?: bool
               ＋ 添加一笔
             </Button>
           </div>
+          {id && (
+            <p className="hint">若原购买学时已含赠课，请先从购买学时中减去赠送部分，避免重复计算。</p>
+          )}
           {needsSplit && (
             <p className="hint">原账户共 {fmtHours(acc.totalHours)} 小时，请为历史充值补填各自的学时，并核对合计。</p>
           )}
@@ -154,7 +192,7 @@ export function HoursForm({ id, addRecharge }: { id?: string; addRecharge?: bool
                 placeholder="赠课填 0"
               />
               <TextInput
-                label="购买学时（小时）"
+                label="购买学时 (h)"
                 name={`rechargeHours-${i}`}
                 value={row.hours}
                 onChange={(hours) => update(row.key, { hours })}
@@ -162,7 +200,20 @@ export function HoursForm({ id, addRecharge }: { id?: string; addRecharge?: bool
                 min={0}
                 step="0.01"
                 required
-                placeholder="含赠送学时"
+                placeholder="不含赠送"
+              />
+              <TextField
+                label="赠送学时 (h)"
+                name={`giftHours-${i}`}
+                value={row.giftHours}
+                onChange={(e) => update(row.key, { giftHours: e.target.value })}
+                type="number"
+                placeholder="0"
+                slotProps={{
+                  inputLabel: { shrink: true },
+                  htmlInput: { min: 0, step: '0.01' },
+                  input: { endAdornment: <InputAdornment position="end"><GiftHoursHelp /></InputAdornment> },
+                }}
               />
               <Button type="button" color="error" size="small" onClick={() => setRows(rows.filter((r) => r.key !== row.key))}>
                 移除

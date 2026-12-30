@@ -42,6 +42,7 @@ export interface Summary {
 }
 
 export interface Recharge {
+  giftHours?: number
   hours?: number
   at: string
   amount: number
@@ -89,6 +90,7 @@ export interface LessonSkill {
 }
 
 export interface Lesson {
+  hoursAccountId?: string
   id: string
   date: string
   time: string

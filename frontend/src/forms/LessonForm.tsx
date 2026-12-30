@@ -29,9 +29,17 @@ export function LessonForm({ id }: { id?: string }) {
   const [date, setDate] = useState(existing?.date ?? todayStr())
   const [time, setTime] = useState(existing?.time ?? '')
   const [kind, setKind] = useState(existing?.kind ?? '私教课')
-  const [coach, setCoach] = useState(
-    existing?.coach ?? ((hours?.mine || []).length === 1 ? hours!.mine[0].coach : ''),
-  )
+  const familyView = useAppStore((s) => s.familyView)
+  const me = useAppStore((s) => s.data.me)
+  const familyId = existing?.familyId || me?.familyId || familyView
+  const accounts = (hours?.family ?? []).filter((a) => a.familyId === familyId)
+  const [accountId, setAccountId] = useState(() => {
+    if (!existing) return hours?.mine.length === 1 && hours.mine[0].familyId === familyId ? hours.mine[0].id : ''
+    if (existing.hoursAccountId) return existing.hoursAccountId
+    const match = accounts.find((a) => a.userId === existing.userId && a.coach.trim() === existing.coach.trim())
+    return match?.id ?? (existing.coach ? 'legacy' : '')
+  })
+  const selected = accounts.find((a) => a.id === accountId)
   const [duration, setDuration] = useState(String(existing?.duration ?? 60))
   const [bookingId, setBookingId] = useState(existing?.bookingId ?? '')
   const [countHours, setCountHours] = useState(
@@ -58,20 +66,13 @@ export function LessonForm({ id }: { id?: string }) {
   const isSelfPractice = kind === '自主练习'
   const effectiveCountHours = isTrial || isSelfPractice ? false : countHours
 
-  const coachOptions = useMemo(() => {
-    const names = new Map<string, string>()
-    ;(hours?.mine || []).forEach((a) => {
-      const name = a.coach.trim()
-      if (name) names.set(name, name)
-    })
-    if (existing?.coach?.trim() && !names.has(existing.coach.trim())) {
-      names.set(existing.coach.trim(), `${existing.coach.trim()}（历史记录）`)
-    }
-    return [
-      { v: '', t: '自主练习 / 不计入学时' },
-      ...[...names.entries()].map(([v, t]) => ({ v, t })),
-    ]
-  }, [existing?.coach, hours])
+  const coachOptions = [
+    { v: '', t: effectiveCountHours ? '请选择学时账户' : '自主练习 / 不计入学时' },
+    ...accounts.map((a) => ({ v: a.id, t: `${a.displayName || '家庭成员'} - ${a.coach}` })),
+  ]
+  if (existing && accountId && !selected) {
+    coachOptions.push({ v: accountId, t: `${existing.coach}（历史记录）` })
+  }
 
   const bookingOptions = useMemo(
     () => [
@@ -98,7 +99,8 @@ export function LessonForm({ id }: { id?: string }) {
       date,
       time,
       kind,
-      coach: coach.trim(),
+      coach: selected?.coach ?? (accountId ? existing?.coach ?? '' : ''),
+      hoursAccountId: selected?.id ?? (accountId ? existing?.hoursAccountId : undefined),
       duration: num(duration),
       // 课程费用改由学时账户的累计充值金额统计，保留字段以兼容旧数据。
       cost: 0,
@@ -143,8 +145,8 @@ export function LessonForm({ id }: { id?: string }) {
         <SelectInput
           label="教练"
           name="coach"
-          value={coach}
-          onChange={setCoach}
+          value={accountId}
+          onChange={setAccountId}
           options={coachOptions}
           required={effectiveCountHours}
         />
@@ -177,16 +179,16 @@ export function LessonForm({ id }: { id?: string }) {
             }
             label={
               <span style={{ fontSize: 12, color: tokens.inkSoft, lineHeight: 1.6 }}>
-                计入报班学时（按本课时长扣减所选教练的学时；体验课与自主练习不扣）
+                计入报班学时（按本课时长扣减所选成员的学时，体验课与自主练习不扣）
               </span>
             }
           />
         </div>
       </div>
 
-      {effectiveCountHours && (hours?.mine || []).length === 0 && (
+      {effectiveCountHours && accounts.length === 0 && (
         <p className="hint" style={{ color: 'var(--red)' }}>
-          还没有教练学时账户，请先到「学时账户」页录入教练和充值金额。
+          {familyId ? '本家庭还没有学时账户，请先到「学时账户」页添加。' : '请先选择家庭。'}
         </p>
       )}
 

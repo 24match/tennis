@@ -1,18 +1,25 @@
 import { useState, type ReactNode } from 'react'
-import { Button, MenuItem, Select, TextField } from '@mui/material'
+import { todayStr } from '../utils/format'
+import { playPeriod, type PlayPeriod } from '../utils/play'
+import { Button, MenuItem, Select, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material'
 import { Panel } from './ui/Panel'
 
 interface Range {
   start: string
   end: string
   custom: boolean
+  calendar?: ReturnType<typeof playPeriod>
 }
 
-export function MonthlyPanel({ title, entries, children }: {
+export function MonthlyPanel({ title, entries, children, enableCalendar }: {
   title: string
+  enableCalendar?: boolean
   entries: { date: string }[]
   children: (range: Range) => ReactNode
 }) {
+  const [period, setPeriod] = useState<PlayPeriod | 'year'>('year')
+  const [anchor, setAnchor] = useState(todayStr)
+  const calendar = period === 'year' ? undefined : playPeriod(anchor, period)
   const years = [...new Set(entries.map((e) => e.date.slice(0, 4)))].sort().reverse()
   if (!years.length) years.push(String(new Date().getFullYear()))
   const [year, setYear] = useState('')
@@ -31,7 +38,7 @@ export function MonthlyPanel({ title, entries, children }: {
       title={title}
       style={{ marginTop: 18 }}
       actions={
-        <Select
+        !calendar && <Select
           size="small"
           inputProps={{ 'aria-label': '统计年份' }}
           value={custom ? 'custom' : active}
@@ -45,23 +52,47 @@ export function MonthlyPanel({ title, entries, children }: {
         </Select>
       }
     >
-      <div className="chart-dates">
-        {(['start', 'end'] as const).map((side) => (
-          <TextField
-            key={side}
-            fullWidth={false}
-            name={side}
-            size="small"
-            label={side === 'start' ? '开始日期' : '结束日期'}
-            type="date"
-            value={range[side]}
-            slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: '9999-12-31' } }}
-            onChange={(e) => setRange({ ...range, [side]: e.target.value })}
-          />
-        ))}
-        <Button size="small" disabled={!custom} onClick={reset}>重置</Button>
-      </div>
-      {invalid ? <p role="alert">结束日期不能早于开始日期。</p> : children({ start, end, custom })}
+      {enableCalendar && (
+        <div className="play-period">
+          <ToggleButtonGroup size="small" exclusive value={period} aria-label="统计周期"
+            onChange={(_, value) => { if (value) { setPeriod(value); setAnchor(todayStr()) } }}>
+            <ToggleButton value="year">按年</ToggleButton>
+            <ToggleButton value="month">按月</ToggleButton>
+            <ToggleButton value="week">按周</ToggleButton>
+          </ToggleButtonGroup>
+          {calendar && period !== 'year' && (
+            <div className="play-navigation">
+              <Button size="small" onClick={() => setAnchor(playPeriod(anchor, period, -1).start)}>
+                {period === 'week' ? '上周' : '上月'}
+              </Button>
+              <strong>{period === 'month' ? calendar.start.slice(0, 7) : calendar.start + ' 至 ' + calendar.end.slice(calendar.start.slice(0, 4) === calendar.end.slice(0, 4) ? 5 : 0)}</strong>
+              <Button size="small" disabled={calendar.end >= todayStr()} onClick={() => setAnchor(playPeriod(anchor, period, 1).start)}>
+                {period === 'week' ? '下周' : '下月'}
+              </Button>
+              <Button size="small" onClick={() => setAnchor(todayStr())}>{period === 'week' ? '本周' : '本月'}</Button>
+            </div>
+          )}
+        </div>
+      )}
+      {calendar ? children({ start: calendar.start, end: calendar.end, calendar, custom: false }) : <>
+        <div className="chart-dates">
+          {(['start', 'end'] as const).map((side) => (
+            <TextField
+              key={side}
+              fullWidth={false}
+              name={side}
+              size="small"
+              label={side === 'start' ? '开始日期' : '结束日期'}
+              type="date"
+              value={range[side]}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: '9999-12-31' } }}
+              onChange={(e) => setRange({ ...range, [side]: e.target.value })}
+            />
+          ))}
+          <Button size="small" disabled={!custom} onClick={reset}>重置</Button>
+        </div>
+        {invalid ? <p role="alert">结束日期不能早于开始日期。</p> : children({ start, end, custom })}
+      </>}
     </Panel>
   )
 }
