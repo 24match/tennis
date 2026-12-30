@@ -1,3 +1,4 @@
+import { Icon } from '../components/ui/Icon'
 import { useRef } from 'react'
 import { SectionHead } from '../components/SectionHead'
 import { Tag } from '../components/ui/Tag'
@@ -55,14 +56,14 @@ export function DataView() {
       <div className="data-grid">
         <div className="panel">
           <div className="panel-head">
-            <h3>数据库状态</h3>
+            <h3><Icon name="database" size={19} />数据库状态</h3>
             <span className={`badge${online ? '' : ' err'}`}>{online ? '已连接 · PostgreSQL' : '未连接'}</span>
           </div>
 
           <div className={`connection-box ${online ? 'ok' : 'err'}`}>
             {online ? (
               <>
-                <b>连接正常</b> · {dbInfo || 'PostgreSQL'}
+                <b><Icon name="check-circle" size={15} />连接正常</b> · {dbInfo || 'PostgreSQL'}
                 <br />
                 {countsText}
                 <br />
@@ -70,7 +71,7 @@ export function DataView() {
               </>
             ) : (
               <>
-                <b>连接失败</b> · {lastError || '尚未连接'}
+                <b><Icon name="wifi-off" size={15} />连接失败</b> · {lastError || '尚未连接'}
                 <br />
                 请在项目目录执行 <code>go run .</code> 启动后端；数据库连接已在后端配置好，页面无需设置。
               </>
@@ -90,17 +91,17 @@ export function DataView() {
 
         <div className="panel">
           <div className="panel-head">
-            <h3>备份与维护</h3>
+            <h3><Icon name="hard-drive" size={19} />备份与维护</h3>
           </div>
 
           <div className="field">
             <label>导出 / 导入</label>
             <p className="hint">把数据库里的内容导出成 JSON 备份；导入会用备份覆盖数据库。</p>
             <div className="btn-row">
-              <Button variant="outlined" onClick={() => exportJSON()}>
+              <Button startIcon={<Icon name="download" />} variant="outlined" onClick={() => exportJSON()}>
                 导出 JSON
               </Button>
-              <Button variant="outlined" onClick={() => fileRef.current?.click()}>
+              <Button startIcon={<Icon name="upload" />} variant="outlined" onClick={() => fileRef.current?.click()}>
                 导入 JSON
               </Button>
               <input
@@ -136,10 +137,10 @@ export function DataView() {
           <div className="field danger-zone">
             <label>清空与演示</label>
             <div className="btn-row">
-              <Button variant="outlined" onClick={onLoadDemo}>
+              <Button startIcon={<Icon name="play-circle" />} variant="outlined" onClick={onLoadDemo}>
                 写入演示数据
               </Button>
-              <Button variant="outlined" color="error" onClick={onClearAll}>
+              <Button startIcon={<Icon name="trash-2" />} variant="outlined" color="error" onClick={onClearAll}>
                 清空课程与场地
               </Button>
             </div>
@@ -151,9 +152,9 @@ export function DataView() {
       <div id="adminPanel">
         <div className="panel">
           <div className="panel-head">
-            <h3>家庭与成员</h3>
-            <Button variant="outlined" size="small" onClick={() => openModal({ kind: 'family' })}>
-              ＋ 新建家庭
+            <h3><Icon name="users" size={19} />家庭与成员</h3>
+            <Button startIcon={<Icon name="home" />} variant="outlined" size="small" onClick={() => openModal({ kind: 'family' })}>
+              新建家庭
             </Button>
           </div>
 
@@ -170,13 +171,13 @@ export function DataView() {
                     <span className="family-meta">{f.members || 0} 位成员</span>
                   </div>
                   <div className="family-ops">
-                    <Button variant="outlined" size="small" onClick={() => openModal({ kind: 'member', familyId: f.id })} >
-                      ＋ 添加成员
+                    <Button startIcon={<Icon name="user-plus" />} variant="outlined" size="small" onClick={() => openModal({ kind: 'member', familyId: f.id })} >
+                      添加成员
                     </Button>
-                    <Button variant="outlined" size="small" onClick={() => openModal({ kind: 'members', familyId: f.id, familyName: f.name }) } >
+                    <Button startIcon={<Icon name="users" />} variant="outlined" size="small" onClick={() => openModal({ kind: 'members', familyId: f.id, familyName: f.name }) } >
                       查看成员
                     </Button>
-                    <Button variant="outlined" size="small" color="error" onClick={() => onDeleteFamily(f.id, f.name)} >
+                    <Button startIcon={<Icon name="trash-2" />} variant="outlined" size="small" color="error" onClick={() => onDeleteFamily(f.id, f.name)} >
                       删除
                     </Button>
                   </div>
@@ -190,7 +191,7 @@ export function DataView() {
           </p>
 
           <div className="btn-row">
-            <Button variant="outlined" size="small" onClick={() => openModal({ kind: 'password' })}>
+            <Button startIcon={<Icon name="key" />} variant="outlined" size="small" onClick={() => openModal({ kind: 'password' })}>
               修改我的密码
             </Button>
           </div>
@@ -199,7 +200,7 @@ export function DataView() {
 
       <div className="panel backend-note">
         <div className="panel-head">
-          <h3>后端连接说明</h3>
+          <h3><Icon name="link" size={19} />后端连接说明</h3>
           <Tag>GO · POSTGRESQL</Tag>
         </div>
         <ol className="steps">

@@ -1,3 +1,4 @@
+import { Icon } from '../components/ui/Icon'
 import { useMemo, useRef, useState } from 'react'
 import {
   Button,
@@ -11,7 +12,6 @@ import {
   ToggleButton,
   ToggleButtonGroup,
 } from '@mui/material'
-import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import { Modal } from '../components/ui/Modal'
 import { SubmitButton } from '../components/ui/SubmitButton'
 import { SelectInput, TextArea, TextInput } from '../components/ui/fields'
@@ -148,7 +148,7 @@ export function BookingForm({ id }: { id?: string }) {
                     aria-expanded={comboOpen}
                     onClick={() => setComboOpen((v) => !v)}
                   >
-                    <ExpandMoreRoundedIcon fontSize="small" />
+                    <Icon name="chevron-down" size={18} />
                   </IconButton>
                 </InputAdornment>
               ),

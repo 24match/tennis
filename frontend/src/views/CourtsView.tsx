@@ -1,5 +1,4 @@
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
-import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import { Icon } from '../components/ui/Icon'
 import { useMemo, type CSSProperties } from 'react'
 import { SectionHead } from '../components/SectionHead'
 import { SearchInput, Toolbar } from '../components/Toolbar'
@@ -64,8 +63,8 @@ export function CourtsView() {
       <SectionHead
         view="courts"
         action={
-          <Button variant="contained" onClick={() => openModal({ kind: 'booking' })}>
-            ＋ 记一次打球
+          <Button startIcon={<Icon name="plus" />} variant="contained" onClick={() => openModal({ kind: 'booking' })}>
+            记一次打球
           </Button>
         }
       />
@@ -118,8 +117,8 @@ export function CourtsView() {
             title={q || filters.courtType !== 'all' ? '没有匹配的场地记录' : '还没有场地记录'}
             desc="记录球场和打球时长，免费场也能计入打球统计。"
             action={
-              <Button variant="contained" onClick={() => openModal({ kind: 'booking' })}>
-                ＋ 记一次打球
+              <Button startIcon={<Icon name="plus" />} variant="contained" onClick={() => openModal({ kind: 'booking' })}>
+                记一次打球
               </Button>
             }
           />
@@ -146,12 +145,12 @@ export function CourtsView() {
                   </div>
 
                   <div className="court-meta">
-                    <span>{fmtDate(b.date)}</span>
+                    <span><Icon name="calendar" size={14} />{fmtDate(b.date)}</span>
                     {b.timeSlot ? <span>{b.timeSlot}</span> : null}
-                    <span>{fmtHours(num(b.duration) / 60)} 小时</span>
+                    <span><Icon name="clock" size={14} />{fmtHours(num(b.duration) / 60)} 小时</span>
                     {b.surface ? <span>{b.surface}</span> : null}
-                    {linked ? <span>关联 {linked} 堂课</span> : null}
-                    {b.partners ? <span>同行：{b.partners}</span> : null}
+                    {linked ? <span><Icon name="book-open" size={14} />关联 {linked} 堂课</span> : null}
+                    {b.partners ? <span><Icon name="users" size={14} />同行：{b.partners}</span> : null}
                   </div>
 
                   {addr && (
@@ -183,12 +182,12 @@ export function CourtsView() {
                   <div className="card-actions">
                     <Tooltip title="编辑" arrow placement="top">
                       <IconButton size="small" onClick={() => openModal({ kind: 'booking', id: b.id })} >
-                        <EditOutlinedIcon fontSize="small" />
+                        <Icon name="edit-2" />
                       </IconButton>
                     </Tooltip>
                     <Tooltip title="删除" arrow placement="top">
                       <IconButton size="small" color="error" onClick={() => onDelete(b.id)}>
-                        <CloseRoundedIcon fontSize="small" />
+                        <Icon name="trash-2" />
                       </IconButton>
                     </Tooltip>
                   </div>

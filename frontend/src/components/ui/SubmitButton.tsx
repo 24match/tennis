@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { Button } from '@mui/material'
 import type { ReactNode } from 'react'
 import { useAppStore } from '../../store/useAppStore'
@@ -12,6 +13,7 @@ export function SubmitButton({ children }: { children: ReactNode }) {
   return (
     <Button
       variant="contained"
+      startIcon={<Icon name="check" size={17} />}
       type="submit"
       loading={saving}
       loadingIndicator="保存中…"

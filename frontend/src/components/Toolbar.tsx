@@ -1,6 +1,6 @@
+import { Icon } from './ui/Icon'
 import type { ReactNode } from 'react'
 import { InputAdornment, TextField } from '@mui/material'
-import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 
 /** 工具条：左侧筛选/搜索，右侧计数 */
 export function Toolbar({ children, count }: { children?: ReactNode; count?: string }) {
@@ -38,7 +38,7 @@ export function SearchInput({
         input: {
           startAdornment: (
             <InputAdornment position="start">
-              <SearchRoundedIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+              <Icon name="search" />
             </InputAdornment>
           ),
         },

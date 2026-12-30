@@ -1,3 +1,4 @@
+import { Icon } from './ui/Icon'
 import { useState } from 'react'
 import { Button } from '@mui/material'
 import { useAppStore } from '../store/useAppStore'
@@ -25,11 +26,11 @@ export function ConnBanner() {
 
   return (
     <div className="conn-banner" role={lastError ? 'alert' : 'status'} aria-live="polite">
-      <span className="conn-dot" aria-hidden="true" />
+      {lastError ? <Icon name="wifi-off" /> : <span className="conn-dot" aria-hidden="true" />}
       <span>
         {lastError ? '暂时无法连接，请稍后重试。' : '正在连接…'}
       </span>
-      <Button variant="outlined" size="small" onClick={retry} loading={retrying} disabled={retrying}>
+      <Button startIcon={<Icon name="refresh-cw" />} variant="outlined" size="small" onClick={retry} loading={retrying} disabled={retrying}>
         重新连接
       </Button>
     </div>

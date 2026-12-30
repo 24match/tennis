@@ -1,3 +1,4 @@
+import { Icon } from './ui/Icon'
 import { useState } from 'react'
 import { Button } from '@mui/material'
 import type { Booking } from '../types'
@@ -61,7 +62,7 @@ export function MonthlyPlay({ sessions, onAdd }: { sessions: Booking[]; onAdd: (
             ) : <p className="hint">所选日期内还没有已完成的场地记录。</p>}
             <div className="play-footer">
               <span>{calendar ? `绿色表示打过球的日期，当前显示${current.label}（${current.unit}）。` : '点击指标切换图表。'}只统计截至今天已完成的场地记录，免费场也计入。同一天打多场只算一天。</span>
-              <Button size="small" variant="outlined" onClick={onAdd}>＋ 记一次打球</Button>
+              <Button startIcon={<Icon name="plus" />} size="small" variant="outlined" onClick={onAdd}>记一次打球</Button>
             </div>
           </>
         )

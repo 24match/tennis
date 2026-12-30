@@ -1,5 +1,5 @@
+import { Icon } from './ui/Icon'
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material'
-import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
 import { DialogTransition } from '../theme/transitions'
 import { useConfirmStore } from '../store/useConfirmStore'
 import { tokens } from '../theme/tokens'
@@ -24,10 +24,7 @@ export function ConfirmDialog() {
       aria-labelledby="confirm-title"
     >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1.2 }} id="confirm-title">
-        <WarningAmberRoundedIcon
-          fontSize="small"
-          sx={{ color: destructive ? tokens.red : tokens.gold }}
-        />
+        <Icon name="alert-triangle" size={20} color={destructive ? tokens.red : tokens.gold} />
         <span style={{ fontSize: 15 }}>{title}</span>
       </DialogTitle>
       <DialogContent sx={{ fontSize: 13, lineHeight: 1.75, color: tokens.inkSoft }}>

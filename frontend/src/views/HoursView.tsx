@@ -1,3 +1,4 @@
+import { Icon } from '../components/ui/Icon'
 import { SectionHead } from '../components/SectionHead'
 import { EmptyBox } from '../components/ui/EmptyBox'
 import { Tag } from '../components/ui/Tag'
@@ -37,7 +38,7 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
       <div className="hours-top">
         <div>
           <div className="hours-name">
-            🏸 {acc.coach || '未命名教练'}
+            <Icon name="user" size={19} /> {acc.coach || '未命名教练'}
             {!mine && <span className="hours-owner">{acc.displayName || '家庭成员'}</span>}
             {mine && (
               <>
@@ -54,7 +55,7 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
           </div>
         </div>
         <div className={`hours-remain ${leftCls}`}>
-          <span>{leftLabel}</span>
+          <span><Icon name={left <= 2 ? 'alert-circle' : 'clock'} size={14} />{leftLabel}</span>
           <b>{leftVal}</b>
         </div>
       </div>
@@ -83,14 +84,14 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
         <span>
           剩余 <b>{fmtHours(left)} h</b>
         </span>
-        {canManage && <span>累计充值 <b>{money(acc.totalCost)}</b></span>}
+        {canManage && <span><Icon name="credit-card" size={14} />累计充值 <b>{money(acc.totalCost)}</b></span>}
       </div>
 
       {est && <p className="hours-est">{est}</p>}
 
       {!!acc.recharges?.length && (
         <div className="recharge-history">
-          <b>充值记录 · {acc.recharges.length} 笔</b>
+          <b><Icon name="list" size={15} />充值记录 · {acc.recharges.length} 笔</b>
           {[...acc.recharges].sort((a, b) => b.at.localeCompare(a.at)).map((r, i) => (
             <div className="recharge-entry" key={i}>
               <div>{r.at ? <time dateTime={r.at.slice(0, 10)}>{r.at.slice(0, 10)}</time> : <Tag>待补日期</Tag>}</div>
@@ -102,7 +103,7 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
                 </span>
                 {num(r.giftHours) > 0 && (
                   <span className="recharge-gift">
-                    <b>赠送 {fmtHours(r.giftHours)} 小时</b>
+                    <b><Icon name="gift" size={14} />赠送 {fmtHours(r.giftHours)} 小时</b>
                     场地费自付
                   </span>
                 )}
@@ -114,13 +115,13 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
       )}
 
       {canManage && <div className="card-actions hours-edit">
-        <Button variant="contained" size="small" onClick={() => openModal({ kind: 'hours', id: acc.id, addRecharge: true })}>
-          ＋ 充值
+        <Button startIcon={<Icon name="plus-circle" />} variant="contained" size="small" onClick={() => openModal({ kind: 'hours', id: acc.id, addRecharge: true })}>
+          充值
         </Button>
-        <Button variant="outlined" size="small" onClick={() => openModal({ kind: 'hours', id: acc.id })}>
+        <Button startIcon={<Icon name="edit-2" />} variant="outlined" size="small" onClick={() => openModal({ kind: 'hours', id: acc.id })}>
           编辑
         </Button>
-        <Button variant="outlined" size="small" color="error" onClick={onDelete}>
+        <Button startIcon={<Icon name="trash-2" />} variant="outlined" size="small" color="error" onClick={onDelete}>
           删除
         </Button>
       </div>}
@@ -140,8 +141,8 @@ export function HoursView() {
       <SectionHead
         view="hours"
         action={
-          <Button variant="contained" onClick={() => openModal({ kind: 'hours', id: '' })}>
-            ＋ 添加教练学时
+          <Button startIcon={<Icon name="plus" />} variant="contained" onClick={() => openModal({ kind: 'hours', id: '' })}>
+            添加教练学时
           </Button>
         }
       />
@@ -162,8 +163,8 @@ export function HoursView() {
             title="还没有教练学时账户"
             desc="点右上角「添加教练学时」，按教练建立账户并填写购买的总学时。"
             action={
-              <Button variant="contained" onClick={() => openModal({ kind: 'hours', id: '' })}>
-                ＋ 添加教练学时
+              <Button startIcon={<Icon name="plus" />} variant="contained" onClick={() => openModal({ kind: 'hours', id: '' })}>
+                添加教练学时
               </Button>
             }
           />

@@ -1,3 +1,4 @@
+import { Icon } from '../components/ui/Icon'
 import { useMemo, useState } from 'react'
 import { Modal } from '../components/ui/Modal'
 import { SubmitButton } from '../components/ui/SubmitButton'
@@ -5,7 +6,6 @@ import { TextArea, TextInput } from '../components/ui/fields'
 import { useAppStore } from '../store/useAppStore'
 import { fmtHours, money, num, sumCost, todayStr, uid } from '../utils/format'
 import { Button, ClickAwayListener, IconButton, InputAdornment, TextField, Tooltip } from '@mui/material'
-import HelpOutlineRoundedIcon from '@mui/icons-material/HelpOutlineRounded'
 
 function GiftHoursHelp() {
   const [open, setOpen] = useState(false)
@@ -32,7 +32,7 @@ function GiftHoursHelp() {
             onPointerLeave={(e) => { if (e.pointerType === 'mouse') setOpen(false) }}
             onClick={() => setOpen(true)}
           >
-            <HelpOutlineRoundedIcon fontSize="small" />
+            <Icon name="help-circle" />
           </IconButton>
         </Tooltip>
       </span>
@@ -156,8 +156,8 @@ export function HoursForm({ id, addRecharge }: { id?: string; addRecharge?: bool
         <div className="full">
           <div className="recharge-heading">
             <strong>累计充值 {money(totalCost)}</strong>
-            <Button type="button" size="small" onClick={() => setRows([newRecharge(), ...rows])}>
-              ＋ 添加一笔
+            <Button startIcon={<Icon name="plus" />} type="button" size="small" onClick={() => setRows([newRecharge(), ...rows])}>
+              添加一笔
             </Button>
           </div>
           {id && (

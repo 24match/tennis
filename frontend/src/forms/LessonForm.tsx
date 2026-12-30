@@ -1,6 +1,6 @@
+import { Icon } from '../components/ui/Icon'
 import { useMemo, useState } from 'react'
 import { Button, Checkbox, FormControlLabel, IconButton, TextField, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material'
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import { Modal } from '../components/ui/Modal'
 import { SubmitButton } from '../components/ui/SubmitButton'
 import { SelectInput, TextArea, TextInput } from '../components/ui/fields'
@@ -194,8 +194,8 @@ export function LessonForm({ id }: { id?: string }) {
 
       <div className="form-section">
         <span>本次练习的技术大类与掌握度</span>
-        <Button variant="outlined" size="small" type="button" onClick={() => setRows((p) => [...p, { skillId: skills[0]?.id ?? '', level: 2, note: '' }])} >
-          ＋ 添加大类
+        <Button startIcon={<Icon name="plus" />} variant="outlined" size="small" type="button" onClick={() => setRows((p) => [...p, { skillId: skills[0]?.id ?? '', level: 2, note: '' }])} >
+          添加大类
         </Button>
       </div>
 
@@ -229,7 +229,7 @@ export function LessonForm({ id }: { id?: string }) {
                 aria-label="移除这一行"
                 onClick={() => setRows((p) => p.filter((_, idx) => idx !== i))}
                 >
-                <CloseRoundedIcon fontSize="small" />
+                <Icon name="x" size={18} />
               </IconButton>
             </Tooltip>
           </div>

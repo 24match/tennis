@@ -1,6 +1,6 @@
+import { Icon } from './Icon'
 import type { ReactNode } from 'react'
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton } from '@mui/material'
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import { DialogTransition } from '../../theme/transitions'
 
 /**
@@ -57,7 +57,7 @@ export function Modal({
           </h3>
         </div>
         <IconButton size="small" onClick={onClose} aria-label="关闭" sx={{ mt: 0.5 }}>
-          <CloseRoundedIcon fontSize="small" />
+          <Icon name="x" size={18} />
         </IconButton>
       </DialogTitle>
 

@@ -1,5 +1,4 @@
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
-import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import { Icon } from '../components/ui/Icon'
 import { useMemo, type CSSProperties } from 'react'
 import { SectionHead } from '../components/SectionHead'
 import { SearchInput, Toolbar } from '../components/Toolbar'
@@ -47,8 +46,8 @@ export function RacketsView() {
       <SectionHead
         view="rackets"
         action={
-          <Button variant="contained" onClick={() => openModal({ kind: 'racket' })}>
-            ＋ 记一笔装备花费
+          <Button startIcon={<Icon name="plus" />} variant="contained" onClick={() => openModal({ kind: 'racket' })}>
+            记一笔装备花费
           </Button>
         }
       />
@@ -82,8 +81,8 @@ export function RacketsView() {
             desc={q ? '换个关键词试试。' : '记下第一件装备的购买日期和价格。'}
             action={
               !q && (
-                <Button variant="contained" onClick={() => openModal({ kind: 'racket' })}>
-                  ＋ 记一笔装备花费
+                <Button startIcon={<Icon name="plus" />} variant="contained" onClick={() => openModal({ kind: 'racket' })}>
+                  记一笔装备花费
                 </Button>
               )
             }
@@ -101,7 +100,7 @@ export function RacketsView() {
                   {[r.brand, r.model].filter(Boolean).join(' ')}
                 </div>
                 <div className="court-meta">
-                  <span>购入 {fmtDate(r.buyDate)}</span>
+                  <span><Icon name="calendar" size={14} />购入 {fmtDate(r.buyDate)}</span>
                   {r.shop ? <span>渠道：{r.shop}</span> : null}
                   {r.strings ? <span>线：{r.strings}</span> : null}
                 </div>
@@ -113,12 +112,12 @@ export function RacketsView() {
                 <div className="card-actions">
                   <Tooltip title="编辑" arrow placement="top">
                     <IconButton size="small" onClick={() => openModal({ kind: 'racket', id: r.id })} >
-                      <EditOutlinedIcon fontSize="small" />
+                      <Icon name="edit-2" />
                     </IconButton>
                   </Tooltip>
                   <Tooltip title="删除" arrow placement="top">
                     <IconButton size="small" color="error" onClick={() => onDelete(r.id)}>
-                      <CloseRoundedIcon fontSize="small" />
+                      <Icon name="trash-2" />
                     </IconButton>
                   </Tooltip>
                 </div>

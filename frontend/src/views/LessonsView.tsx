@@ -1,5 +1,4 @@
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
-import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import { Icon } from '../components/ui/Icon'
 import { useMemo } from 'react'
 import { Button, IconButton, Tooltip } from '@mui/material'
 import { SectionHead } from '../components/SectionHead'
@@ -57,8 +56,8 @@ export function LessonsView() {
       <SectionHead
         view="lessons"
         action={
-          <Button variant="contained" onClick={() => openModal({ kind: 'lesson' })}>
-            ＋ 记一堂课
+          <Button startIcon={<Icon name="plus" />} variant="contained" onClick={() => openModal({ kind: 'lesson' })}>
+            记一堂课
           </Button>
         }
       />
@@ -79,8 +78,8 @@ export function LessonsView() {
             desc={q ? '换个关键词试试。' : '记下第一堂课：练了什么动作、练到哪一步、下次要改什么。'}
             action={
               !q && (
-                <Button variant="contained" onClick={() => openModal({ kind: 'lesson' })}>
-                  ＋ 记一堂课
+                <Button startIcon={<Icon name="plus" />} variant="contained" onClick={() => openModal({ kind: 'lesson' })}>
+                  记一堂课
                 </Button>
               )
             }
@@ -110,13 +109,13 @@ export function LessonsView() {
                       <div className="lesson-no">LESSON No. {no}</div>
                       <div className="lesson-title">{lessonTitle(l)}</div>
                       <div className="lesson-meta">
-                        <span>{num(l.duration)} 分钟</span>
+                        <span><Icon name="clock" size={14} />{num(l.duration)} 分钟</span>
                         {account && l.countHours && l.kind !== '体验课' && l.kind !== '自主练习' && (
-                          <span>扣减 {account.displayName} 的学时</span>
+                          <span><Icon name="minus-circle" size={14} />扣减 {account.displayName} 的学时</span>
                         )}
                         {bk ? (
                           <span>
-                            {bk.name} · {typeOf(bk.type).label}
+                            <Icon name="map-pin" size={14} />{bk.name} · {typeOf(bk.type).label}
                           </span>
                         ) : null}
                         <span className="mood">
@@ -131,12 +130,12 @@ export function LessonsView() {
                     <div className="card-actions">
                       <Tooltip title="编辑" arrow placement="top">
                         <IconButton size="small" onClick={() => openModal({ kind: 'lesson', id: l.id })} >
-                          <EditOutlinedIcon fontSize="small" />
+                          <Icon name="edit-2" />
                         </IconButton>
                       </Tooltip>
                       <Tooltip title="删除" arrow placement="top">
                         <IconButton size="small" color="error" onClick={() => onDelete(l.id)}>
-                          <CloseRoundedIcon fontSize="small" />
+                          <Icon name="trash-2" />
                         </IconButton>
                       </Tooltip>
                     </div>

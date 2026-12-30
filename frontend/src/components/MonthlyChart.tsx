@@ -1,3 +1,4 @@
+import { Icon } from './ui/Icon'
 import { useState, type ReactNode } from 'react'
 import { todayStr } from '../utils/format'
 import { playPeriod, type PlayPeriod } from '../utils/play'
@@ -35,6 +36,7 @@ export function MonthlyPanel({ title, entries, children, enableCalendar }: {
 
   return (
     <Panel
+      icon={enableCalendar ? 'calendar' : 'bar-chart-2'}
       title={title}
       style={{ marginTop: 18 }}
       actions={
@@ -62,11 +64,11 @@ export function MonthlyPanel({ title, entries, children, enableCalendar }: {
           </ToggleButtonGroup>
           {calendar && period !== 'year' && (
             <div className="play-navigation">
-              <Button size="small" onClick={() => setAnchor(playPeriod(anchor, period, -1).start)}>
+              <Button size="small" startIcon={<Icon name="chevron-left" />} onClick={() => setAnchor(playPeriod(anchor, period, -1).start)}>
                 {period === 'week' ? '上周' : '上月'}
               </Button>
               <strong>{period === 'month' ? calendar.start.slice(0, 7) : calendar.start + ' 至 ' + calendar.end.slice(calendar.start.slice(0, 4) === calendar.end.slice(0, 4) ? 5 : 0)}</strong>
-              <Button size="small" disabled={calendar.end >= todayStr()} onClick={() => setAnchor(playPeriod(anchor, period, 1).start)}>
+              <Button size="small" endIcon={<Icon name="chevron-right" />} disabled={calendar.end >= todayStr()} onClick={() => setAnchor(playPeriod(anchor, period, 1).start)}>
                 {period === 'week' ? '下周' : '下月'}
               </Button>
               <Button size="small" onClick={() => setAnchor(todayStr())}>{period === 'week' ? '本周' : '本月'}</Button>
@@ -89,7 +91,7 @@ export function MonthlyPanel({ title, entries, children, enableCalendar }: {
               onChange={(e) => setRange({ ...range, [side]: e.target.value })}
             />
           ))}
-          <Button size="small" disabled={!custom} onClick={reset}>重置</Button>
+          <Button startIcon={<Icon name="rotate-ccw" />} size="small" disabled={!custom} onClick={reset}>重置</Button>
         </div>
         {invalid ? <p role="alert">结束日期不能早于开始日期。</p> : children({ start, end, custom })}
       </>}

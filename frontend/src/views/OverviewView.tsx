@@ -1,3 +1,4 @@
+import { Icon, type IconName } from '../components/ui/Icon'
 import { useMemo } from 'react'
 import { MonthlyPlay } from '../components/MonthlyPlay'
 import { completedSessions, playStats } from '../utils/play'
@@ -31,7 +32,7 @@ function ScopePanel() {
     : `其中我的记录：${num(mine.lessons)} 堂课 · ${num(mine.bookings)} 条场地记录 · ${num(mine.rackets)} 件装备 · ${money(mine.spend)}`
 
   return (
-    <Panel title="家庭合计" badge={<Tag>{label}</Tag>} className="scope-panel">
+    <Panel icon="users" title="家庭合计" badge={<Tag>{label}</Tag>} className="scope-panel">
       <div className="scope-grid">
         <div>
           <b>{num(t.lessons)}</b>
@@ -80,21 +81,21 @@ export function OverviewView() {
     [lessons],
   )
 
-  const stats: Array<[string, string | number, string, string[]]> = [
+  const stats: Array<[IconName, string, string | number, string, string[]]> = [
     [
-      '累计课程',
+      'book-open', '累计课程',
       lessons.length,
       '堂课',
       [`课程时长 ${(totalMinutes / 60).toFixed(1)} 小时`],
     ],
     [
-      '累计花费',
+      'credit-card', '累计花费',
       money(totalSpend),
       '',
       [`场地 ${money(bookingCost)}`, `学时充值 ${money(hoursCost)}`, `装备 ${money(equipmentCost)}`],
     ],
-    ['打球次数', play.count, '次', [`${fmtHours(play.minutes / 60)} 小时`, `${play.days} 天`, `免费 ${play.free} 次`]],
-    ['装备花费', money(equipmentCost), '', [`累计购入 ${rackets.length} 件装备`]],
+    ['activity', '打球次数', play.count, '次', [`${fmtHours(play.minutes / 60)} 小时`, `${play.days} 天`, `免费 ${play.free} 次`]],
+    ['shopping-bag', '装备花费', money(equipmentCost), '', [`累计购入 ${rackets.length} 件装备`]],
   ]
 
   const isEmpty = !lessons.length && !bookings.length && !rackets.length && accountCount === 0
@@ -159,9 +160,9 @@ export function OverviewView() {
     <section className="view" id="view-overview">
       <div id="overviewBody">
         <div className="stat-grid">
-          {stats.map(([cap, val, unit, sub]) => (
+          {stats.map(([icon, cap, val, unit, sub]) => (
             <div className="stat-card" key={cap}>
-              <div className="cap">{cap}</div>
+              <div className="cap"><Icon name={icon} size={19} />{cap}</div>
               <div className="val">
                 {val}
                 {unit && <small>{unit}</small>}
@@ -183,8 +184,8 @@ export function OverviewView() {
             }
             action={
               online && (
-                <Button variant="contained" onClick={() => openModal({ kind: 'lesson' })}>
-                  ＋ 记一堂课
+                <Button startIcon={<Icon name="plus" />} variant="contained" onClick={() => openModal({ kind: 'lesson' })}>
+                  记一堂课
                 </Button>
               )
             }
@@ -192,14 +193,14 @@ export function OverviewView() {
         ) : (
           <>
             <div className="two-col" style={{ marginBottom: 18 }}>
-              <Panel title="最近的课" badge={<Tag>LATEST 5</Tag>}>
+              <Panel icon="file-text" title="最近的课" badge={<Tag>LATEST 5</Tag>}>
                 <div className="timeline">
                   {recent.length ? recent : <p className="hint">还没有课程记录。</p>}
                 </div>
               </Panel>
 
               <Panel
-                title="技术大类掌握度"
+                icon="target" title="技术大类掌握度"
                 badge={<Tag>{skills.length} 类</Tag>}
               >
                 <div className="bar-list">
@@ -213,7 +214,7 @@ export function OverviewView() {
             </div>
 
             <div className="two-col">
-              <Panel title="进度领先的大类">
+              <Panel icon="trending-up" title="进度领先的大类">
                 <div className="bar-list">
                   {topSkills.length ? (
                     topSkills
@@ -223,7 +224,7 @@ export function OverviewView() {
                 </div>
               </Panel>
 
-              <Panel title="场地类型" badge={<Tag>已打 {play.count} 次</Tag>}>
+              <Panel icon="map-pin" title="场地类型" badge={<Tag>已打 {play.count} 次</Tag>}>
                 <div className="bar-list">
                   {typeCounts.map((x) => (
                     <BarItem
@@ -245,7 +246,7 @@ export function OverviewView() {
             <MonthlyPlay sessions={sessions} onAdd={() => openModal({ kind: 'booking' })} />
 
             <Panel
-              title="花费构成"
+              icon="pie-chart" title="花费构成"
               badge={<Tag>累计 {money(totalSpend)}</Tag>}
               style={{ marginTop: 18 }}
             >

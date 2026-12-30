@@ -1,5 +1,4 @@
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
-import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import { Icon } from '../components/ui/Icon'
 import { useMemo } from 'react'
 import { SectionHead } from '../components/SectionHead'
 import { SearchInput, Toolbar } from '../components/Toolbar'
@@ -54,8 +53,8 @@ export function SkillsView() {
       <SectionHead
         view="skills"
         action={
-          <Button variant="contained" onClick={() => openModal({ kind: 'skill' })}>
-            ＋ 添加大类
+          <Button startIcon={<Icon name="plus" />} variant="contained" onClick={() => openModal({ kind: 'skill' })}>
+            添加大类
           </Button>
         }
       />
@@ -76,8 +75,8 @@ export function SkillsView() {
             desc={q ? '换个关键词试试。' : '添加一个你想练的大类，之后在课程里给它打分。'}
             action={
               !q && (
-                <Button variant="contained" onClick={() => openModal({ kind: 'skill' })}>
-                  ＋ 添加大类
+                <Button startIcon={<Icon name="plus" />} variant="contained" onClick={() => openModal({ kind: 'skill' })}>
+                  添加大类
                 </Button>
               )
             }
@@ -108,12 +107,12 @@ export function SkillsView() {
                         <div className="card-actions">
                           <Tooltip title="编辑" arrow placement="top">
                             <IconButton size="small" onClick={() => openModal({ kind: 'skill', id: s.id })} >
-                              <EditOutlinedIcon fontSize="small" />
+                              <Icon name="edit-2" />
                             </IconButton>
                           </Tooltip>
                           <Tooltip title="删除" arrow placement="top">
                             <IconButton size="small" color="error" onClick={() => onDelete(s.id)}>
-                              <CloseRoundedIcon fontSize="small" />
+                              <Icon name="trash-2" />
                             </IconButton>
                           </Tooltip>
                         </div>
