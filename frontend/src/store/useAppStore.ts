@@ -4,7 +4,6 @@ import { setUnauthorizedHandler } from '../api/client'
 import type {
   AppData,
   CoachHour,
-  CoachHourAccount,
   Filters,
   ModalState,
   Racket,
@@ -136,6 +135,8 @@ interface AppState {
 
 let toastKey = 0
 
+let refreshSequence = 0
+
 export const useAppStore = create<AppState>((set, get) => ({
   data: emptyData(),
   online: false,
@@ -178,11 +179,16 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   refresh: async (quiet = false) => {
+    const seq = ++refreshSequence
+    const family = get().familyView
     try {
-      const d = await api.fetchState(get().familyView)
-      set({ data: normalize(d), online: true, lastError: '' })
+      const { me, metrics } = await api.fetchDashboard(todayStr(), family)
+      if (seq !== refreshSequence || family !== get().familyView || get().authMode) return false
+      const { summary, families } = metrics
+      set({ data: { ...emptyData(), me, metrics, summary, families }, online: true, lastError: '' })
       return true
     } catch (err) {
+      if (seq !== refreshSequence) return false
       const message = err instanceof Error ? err.message : '读取失败'
       set({ online: false, lastError: message })
       if (!quiet) get().showToast('加载记录失败，请稍后重试。', 'error')
@@ -363,8 +369,15 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   /* ---------------- 备份（只落文件，不写浏览器存储） ---------------- */
 
-  exportJSON: () => {
-    const blob = new Blob([JSON.stringify(get().data, null, 2)], { type: 'application/json' })
+  exportJSON: async () => {
+    let backup
+    try {
+      backup = await api.fetchState(get().familyView)
+    } catch {
+      get().showToast('读取完整备份失败，请重试', 'error')
+      return
+    }
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = '网球课记-备份-' + todayStr() + '.json'
@@ -389,18 +402,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   loadDemo: async () => {
-    const demo = buildDemo(get().data.skills)
+    const demo = buildDemo((get().data.metrics?.skills || []).map((s) => ({ ...s, note: '' })))
+    demo.skills = [] // 动作库为共享字典，保留数据库中的备注
     return get().commit(() => api.replaceState(demo, get().familyView), '演示数据已写入数据库')
   },
 
   clearAll: async () => {
-    const { skills } = get().data
     return get().commit(
       () =>
         api.replaceState({
           version: 1,
           demo: false,
-          skills,
+          skills: [],
           lessons: [],
           bookings: [],
           rackets: [],
@@ -414,17 +427,3 @@ export const useAppStore = create<AppState>((set, get) => ({
 setUnauthorizedHandler(() => {
   useAppStore.setState({ authMode: 'login' })
 })
-
-/* ---------------- 常用派生数据 ---------------- */
-
-/** 家庭/我的学时账户集合 */
-export function useHoursAccounts(): {
-  mine: CoachHourAccount[]
-  family: CoachHourAccount[]
-} {
-  const hours = useAppStore((s) => s.data.hours)
-  return {
-    mine: Array.isArray(hours?.mine) ? hours.mine : [],
-    family: Array.isArray(hours?.family) ? hours.family : [],
-  }
-}

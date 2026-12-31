@@ -15,9 +15,9 @@ export function ModalHost() {
 
   switch (modal.kind) {
     case 'lesson':
-      return <SessionForm source="lesson" id={modal.id} />
+      return <SessionForm source="lesson" />
     case 'booking':
-      return <SessionForm source="booking" id={modal.id} />
+      return <SessionForm source="booking" />
     case 'skill':
       return <SkillForm id={modal.id} />
     case 'racket':

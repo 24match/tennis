@@ -1,18 +1,18 @@
+import { usePagination } from '../hooks/usePagination'
 import { Icon } from '../components/ui/Icon'
-import { useMemo, type CSSProperties } from 'react'
+import { type CSSProperties } from 'react'
 import { SectionHead } from '../components/SectionHead'
 import { SearchInput, Toolbar } from '../components/Toolbar'
 import { EmptyBox } from '../components/ui/EmptyBox'
 import { Tag } from '../components/ui/Tag'
 import { COURT_LESSON_FILTERS, COURT_TYPES } from '../constants'
 import { useAppStore } from '../store/useAppStore'
-import { dateParts, fmtDate, fmtHours, money, num, safeUrl, sortedBookings, statusLabel, sumCost, typeOf } from '../utils/format'
+import { dateParts, fmtDate, fmtHours, money, num, safeUrl, statusLabel, typeOf } from '../utils/format'
 import { Button, IconButton, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material'
 import { askConfirm } from '../store/useConfirmStore'
 
 export function CourtsView() {
-  const bookings = useAppStore((s) => s.data.bookings)
-  const lessons = useAppStore((s) => s.data.lessons)
+  const courts = useAppStore((s) => s.data.metrics?.courts) ?? []
   const filters = useAppStore((s) => s.filters)
   const setFilter = useAppStore((s) => s.setFilter)
   const openModal = useAppStore((s) => s.openModal)
@@ -20,59 +20,18 @@ export function CourtsView() {
 
   const q = filters.court.trim().toLowerCase()
 
-  /** 家人共享副本与原始场地同时可见时只展示原始场地，避免重复卡片 */
-  const visibleBookings = useMemo(() => {
-    const ids = new Set(bookings.map((b) => b.id))
-    return bookings.filter((b) => !b.syncedFrom || !ids.has(b.syncedFrom))
-  }, [bookings])
-
-  /** 各场地类型的次数与花费 */
-  const typeStats = useMemo(
-    () =>
-      COURT_TYPES.map((t) => ({
-        t,
-        n: visibleBookings.filter((b) => b.type === t.id).length,
-        spend: sumCost(
-          visibleBookings.filter((b) => b.type === t.id && b.status !== 'cancelled').map((b) => b.cost),
-        ),
-      })),
-    [visibleBookings],
-  )
-
-  const counts = useMemo(() => {
-    const c: Record<string, number> = { all: visibleBookings.length }
-    COURT_TYPES.forEach((t) => {
-      c[t.id] = visibleBookings.filter((b) => b.type === t.id).length
-    })
-    return c
-  }, [visibleBookings])
-
-  /** 已关联课程的场地 id：用于「是否上课」筛选与卡片标记 */
-  const lessonBookingIds = useMemo(
-    () => new Set(lessons.map((l) => l.bookingId).filter(Boolean)),
-    [lessons],
-  )
-
-  /** 全部 / 上课场地 / 非上课场地 的条数 */
-  const lessonCounts = useMemo(() => {
-    const classN = visibleBookings.filter((b) => lessonBookingIds.has(b.id)).length
-    const c: Record<string, number> = { all: visibleBookings.length, lesson: classN, practice: visibleBookings.length - classN }
-    return c
-  }, [visibleBookings, lessonBookingIds])
-
-  const list = useMemo(() => {
-    return sortedBookings(visibleBookings).filter(
-      (b) =>
-        (filters.courtType === 'all' || b.type === filters.courtType) &&
-        (filters.courtLesson === 'all' ||
-          (filters.courtLesson === 'lesson' ? lessonBookingIds.has(b.id) : !lessonBookingIds.has(b.id))) &&
-        (!q ||
-          [b.name, b.city, b.address, b.partners, b.notes, b.surface]
-            .join(' ')
-            .toLowerCase()
-            .includes(q)),
-    )
-  }, [visibleBookings, filters.courtType, filters.courtLesson, lessonBookingIds, q])
+  const { listRef, list, total, status, pager } = usePagination('bookings', {
+    q, type: filters.courtType, link: filters.courtLesson,
+  })
+  const all = courts.reduce((n, c) => n + c.n, 0)
+  const linked = courts.reduce((n, c) => n + c.linked, 0)
+  const lessonCounts: Record<string, number> = { all, lesson: linked, practice: all - linked }
+  const counts: Record<string, number> = { all }
+  const typeStats = COURT_TYPES.map((t) => {
+    const stat = courts.find((c) => c.type === t.id)
+    counts[t.id] = stat?.n ?? 0
+    return { t, n: counts[t.id], spend: stat?.spend ?? 0 }
+  })
 
   const onDelete = async (id: string) => {
     if (!(await askConfirm('确定删除这条场地记录吗？关联课程会保留。', { title: '确认操作', destructive: true }))) return
@@ -95,7 +54,7 @@ export function CourtsView() {
           {typeStats.map((c) => (
             <div className="court-type-stat" key={c.t.id}>
               <span className="type-icon" style={{ color: c.t.color }}>
-                {c.t.icon}
+                <Icon name={c.t.icon} size={22} />
               </span>
               <span>
                 <b>{c.n} 条</b>
@@ -108,7 +67,7 @@ export function CourtsView() {
         </div>
       </div>
 
-      <Toolbar count={`共 ${list.length} / ${bookings.length} 条`}>
+      <Toolbar count={`共 ${total} / ${all} 条`}>
         <ToggleButtonGroup
           value={filters.courtType}
           exclusive
@@ -145,8 +104,8 @@ export function CourtsView() {
         />
       </Toolbar>
 
-      <div className="card-list" id="courtList">
-        {list.length === 0 ? (
+      <div ref={listRef} className="card-list" id="courtList">
+        {status || (list.length === 0 ? (
           <EmptyBox
             title={q || filters.courtType !== 'all' || filters.courtLesson !== 'all' ? '没有匹配的场地记录' : '还没有场地记录'}
             desc={q || filters.courtType !== 'all' || filters.courtLesson !== 'all'
@@ -162,7 +121,7 @@ export function CourtsView() {
           list.map((b) => {
             const t = typeOf(b.type)
             const addr = [b.city, b.address].filter(Boolean).join(' · ')
-            const linked = lessons.filter((l) => l.bookingId === b.id).length
+            const linked = b.lessonCount
             const mapUrl = safeUrl(b.mapUrl)
 
             return (
@@ -175,7 +134,7 @@ export function CourtsView() {
                   <div className="court-title">
                     {b.name}
                     <Tag tone="outline" sx={{ color: t.color }}>
-                      {t.icon} {t.label}
+                      <Icon name={t.icon} size={12} /> {t.label}
                     </Tag>
                     <Tag tone="neutral">{statusLabel(b.status)}</Tag>
                     <Tag tone={linked ? 'grass' : 'neutral'}>{linked ? '上课' : '自主练习'}</Tag>
@@ -223,7 +182,7 @@ export function CourtsView() {
                   <div className="court-cost">{num(b.cost) === 0 ? '免费' : money(b.cost)}</div>
                   <div className="card-actions">
                     <Tooltip title="编辑" arrow placement="top">
-                      <IconButton size="small" onClick={() => openModal({ kind: 'booking', id: b.id })} >
+                      <IconButton size="small" onClick={() => openModal({ kind: 'booking', id: b.id, booking: b, lesson: b.lesson })} >
                         <Icon name="edit-2" />
                       </IconButton>
                     </Tooltip>
@@ -237,8 +196,9 @@ export function CourtsView() {
               </article>
             )
           })
-        )}
+        ))}
       </div>
+      {pager}
     </section>
   )
 }

@@ -8,10 +8,7 @@ import { askConfirm } from '../store/useConfirmStore'
 
 /** 数据与连接：仅超级管理员可见 */
 export function DataView() {
-  const lessons = useAppStore((s) => s.data.lessons)
-  const bookings = useAppStore((s) => s.data.bookings)
-  const rackets = useAppStore((s) => s.data.rackets)
-  const skills = useAppStore((s) => s.data.skills)
+  const metrics = useAppStore((s) => s.data.metrics)
   const families = useAppStore((s) => s.data.families)
   const online = useAppStore((s) => s.online)
   const lastError = useAppStore((s) => s.lastError)
@@ -27,10 +24,10 @@ export function DataView() {
   const fileRef = useRef<HTMLInputElement>(null)
 
   const stats: Array<[string, number]> = [
-    ['课程', lessons.length],
-    ['场地', bookings.length],
-    ['装备', rackets.length],
-    ['大类', skills.length],
+    ['课程', metrics?.summary.familyTotals.lessons ?? 0],
+    ['场地', metrics?.bookingCount ?? 0],
+    ['装备', metrics?.summary.familyTotals.rackets ?? 0],
+    ['大类', metrics?.skills.length ?? 0],
   ]
 
   const onLoadDemo = async () => {

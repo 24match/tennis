@@ -1,16 +1,15 @@
 import { Icon, type IconName } from '../components/ui/Icon'
 import { useMemo } from 'react'
 import { MonthlyPlay } from '../components/MonthlyPlay'
-import { playSessions, playStats } from '../utils/play'
+import { playStats } from '../utils/play'
 import { MonthlyExpenses } from '../components/MonthlyExpenses'
 import { BarItem } from '../components/ui/BarItem'
 import { EmptyBox } from '../components/ui/EmptyBox'
 import { Panel } from '../components/ui/Panel'
 import { Tag } from '../components/ui/Tag'
 import { COURT_TYPES } from '../constants'
-import { useCosts, useSkillProgressMap } from '../hooks/useDerived'
 import { useAppStore } from '../store/useAppStore'
-import { fmtDate, fmtHours, lessonTitle, levelLabel, money, num, sortedLessons } from '../utils/format'
+import { fmtDate, fmtHours, lessonTitle, levelLabel, money, num } from '../utils/format'
 import { Button, Divider } from '@mui/material'
 
 /** 总览快速录入：直接打开对应表单，不必先切到明细页 */
@@ -109,30 +108,28 @@ function ScopePanel() {
 }
 
 export function OverviewView() {
-  const lessons = useAppStore((s) => s.data.lessons)
-  const bookings = useAppStore((s) => s.data.bookings)
-  const rackets = useAppStore((s) => s.data.rackets)
-  const skills = useAppStore((s) => s.data.skills)
+  const metrics = useAppStore((s) => s.data.metrics)
   const me = useAppStore((s) => s.data.me)
-  const hours = useAppStore((s) => s.data.hours)
   const online = useAppStore((s) => s.online)
   const openModal = useAppStore((s) => s.openModal)
 
-  const progress = useSkillProgressMap()
-  const { bookingCost, hoursCost, equipmentCost, totalSpend, expenses } = useCosts()
-  const accountCount = me?.role === 'super' ? hours?.family.length || 0 : hours?.mine.length || 0
-
-  const sessions = playSessions(bookings, lessons)
+  const lessons = metrics?.recent ?? []
+  const skills = metrics?.skills ?? []
+  const sessions = metrics?.days ?? []
+  const totals = me?.role === 'super' ? metrics?.summary.familyTotals : metrics?.summary.mine
+  const bookingCost = totals?.bookingCost ?? 0
+  const hoursCost = totals?.hoursCost ?? 0
+  const equipmentCost = totals?.racketCost ?? 0
+  const totalSpend = totals?.spend ?? 0
+  const expenses = { entries: metrics?.entries ?? [], undated: metrics?.undated ?? 0 }
+  const accountCount = metrics?.accounts.filter((a) => me?.role === 'super' || a.userId === me?.id).length ?? 0
   const play = playStats(sessions)
-  const totalMinutes = useMemo(
-    () => lessons.reduce((s, l) => s + num(l.duration), 0),
-    [lessons],
-  )
+  const totalMinutes = totals?.minutes ?? 0
 
   const stats: Array<[IconName, string, string | number, string, string[]]> = [
     [
       'book-open', '累计课程',
-      lessons.length,
+      totals?.lessons ?? 0,
       '堂课',
       [`课程时长 ${(totalMinutes / 60).toFixed(1)} 小时`],
     ],
@@ -143,16 +140,15 @@ export function OverviewView() {
       [`场地 ${money(bookingCost)}`, `学时充值 ${money(hoursCost)}`, `装备 ${money(equipmentCost)}`],
     ],
     ['activity', '打球次数', play.count, '次', [`${fmtHours(play.minutes / 60)} 小时`, `${play.days} 天`, `免费 ${play.free} 次`]],
-    ['shopping-bag', '装备花费', money(equipmentCost), '', [`累计购入 ${rackets.length} 件装备`]],
+    ['shopping-bag', '装备花费', money(equipmentCost), '', [`累计购入 ${(totals?.rackets ?? 0)} 件装备`]],
   ]
 
-  const isEmpty = !lessons.length && !bookings.length && !rackets.length && accountCount === 0
+  const isEmpty = !lessons.length && !metrics?.bookingCount && !(totals?.rackets ?? 0) && accountCount === 0
 
   /* 最近的课 */
   const recent = useMemo(
     () =>
-      sortedLessons(lessons)
-        .slice(0, 5)
+      lessons
         .map(
           (l) => (
             <div className="tl-item" key={l.id}>
@@ -173,14 +169,14 @@ export function OverviewView() {
 
   /* 各技术大类的最高掌握度 */
   const groupBars = skills.map((s) => {
-    const p = progress.get(s.id)
+    const p = s
     const max = p?.max ?? 0
     return <BarItem key={s.id} label={s.name} value={max} max={5} gold={max >= 4} />
   })
 
   /* 进度领先的大类 */
   const topSkills = skills
-    .map((s) => ({ s, p: progress.get(s.id) }))
+    .map((s) => ({ s, p: s }))
     .filter((x) => (x.p?.count ?? 0) > 0)
     .sort((a, b) => (b.p!.max - a.p!.max) || (b.p!.count - a.p!.count))
     .slice(0, 6)
@@ -197,7 +193,7 @@ export function OverviewView() {
   /* 场地类型分布 */
   const typeCounts = COURT_TYPES.map((t) => ({
     t,
-    n: sessions.filter((b) => b.type === t.id).length,
+    n: playStats(sessions.filter((b) => b.type === t.id)).count,
   }))
   const typeMax = Math.max(1, ...typeCounts.map((x) => x.n))
 
@@ -288,7 +284,7 @@ export function OverviewView() {
                 </div>
                 <Divider />
                 <p className="hint" style={{ margin: 0 }}>
-                  已完成 {play.count} 次，其中免费场 {play.free} 次，发球机场 {sessions.filter((b) => b.type === 'machine').length} 次。
+                  已完成 {play.count} 次，其中免费场 {play.free} 次，发球机场 {typeCounts.find(({ t }) => t.id === 'machine')?.n ?? 0} 次。
                 </p>
               </Panel>
             </div>
@@ -318,10 +314,10 @@ export function OverviewView() {
               </div>
               <Divider />
               <p className="hint" style={{ margin: 0 }}>
-                场地 <b style={{ color: 'var(--grass-deep)' }}>{money(bookingCost)}</b>（{bookings.filter((b) => b.status !== 'cancelled').length}{' '}
+                场地 <b style={{ color: 'var(--grass-deep)' }}>{money(bookingCost)}</b>（{totals?.bookings ?? 0}{' '}
                 次）· 学时充值 <b style={{ color: 'var(--grass-deep)' }}>{money(hoursCost)}</b>（
                 {accountCount} 个账户）· 装备花费{' '}
-                <b style={{ color: 'var(--grass-deep)' }}>{money(equipmentCost)}</b>（{rackets.length} 件）。
+                <b style={{ color: 'var(--grass-deep)' }}>{money(equipmentCost)}</b>（{(totals?.rackets ?? 0)} 件）。
               </p>
             </Panel>
             <MonthlyExpenses {...expenses} />

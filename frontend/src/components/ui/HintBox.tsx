@@ -1,13 +1,9 @@
-import { Alert } from '@mui/material'
+import { Alert, Box } from '@mui/material'
 import type { SxProps, Theme } from '@mui/material/styles'
 import type { ReactNode } from 'react'
 import { tokens } from '../../theme/tokens'
 
-/**
- * 表单内的填写说明 / 提示框。
- * 用 MUI Alert 框起来，配色沿用「温网草地 + 复古俱乐部」的令牌：
- * 浅米底 + 细边框 + 左侧金色强调条，错误提示切换为红色。
- */
+/** 普通说明随表单排版，只有错误才显示警示框。 */
 export function HintBox({
   children,
   tone = 'info',
@@ -19,12 +15,18 @@ export function HintBox({
   className?: string
   sx?: SxProps<Theme>
 }) {
-  const isError = tone === 'error'
+  if (tone === 'info') {
+    return (
+      <Box role="note" className={className}
+        sx={{ mt: 1, fontSize: '12px', lineHeight: 1.65, color: tokens.inkSoft, ...sx }}>
+        {children}
+      </Box>
+    )
+  }
   return (
     <Alert
-      severity={isError ? 'error' : 'info'}
+      severity="error"
       variant="outlined"
-      role="note"
       className={`hint-box ${className}`.trim()}
       sx={{
         mt: 1,
@@ -35,16 +37,17 @@ export function HintBox({
         fontSize: '11.5px',
         lineHeight: 1.7,
         alignItems: 'flex-start',
-        backgroundColor: isError ? tokens.redSoft : 'rgba(177,139,63,.06)',
-        border: `1px solid ${isError ? 'rgba(156,68,56,.35)' : tokens.line}`,
-        borderLeft: `3px solid ${isError ? tokens.red : tokens.gold}`,
-        color: isError ? tokens.red : tokens.inkSoft,
+        boxShadow: 'none',
+        backgroundColor: tokens.redSoft,
+        border: '1px solid rgba(156,68,56,.35)',
+        borderLeft: `3px solid ${tokens.red}`,
+        color: tokens.red,
         '& .MuiAlert-icon': {
           p: 0,
           mr: '8px',
           fontSize: '15px',
           lineHeight: 1.6,
-          color: isError ? tokens.red : tokens.gold,
+          color: tokens.red,
         },
         '& .MuiAlert-message': { p: 0, flex: 1 },
         ...sx,

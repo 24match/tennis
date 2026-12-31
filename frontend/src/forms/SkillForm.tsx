@@ -10,12 +10,12 @@ import { num } from '../utils/format'
 import { Autocomplete, Button, TextField } from '@mui/material'
 
 export function SkillForm({ id }: { id?: string }) {
-  const skills = useAppStore((s) => s.data.skills)
+  const skills = useAppStore((s) => s.data.metrics?.skills) ?? []
   const closeModal = useAppStore((s) => s.closeModal)
   const saveSkill = useAppStore((s) => s.saveSkill)
   const showToast = useAppStore((s) => s.showToast)
 
-  const existing = id ? skills.find((x) => x.id === id) : undefined
+  const existing = useAppStore((s) => s.modal?.skill)
 
   const [name, setName] = useState(existing?.name ?? '')
   const [category, setCategory] = useState(existing?.category || '技术大类')

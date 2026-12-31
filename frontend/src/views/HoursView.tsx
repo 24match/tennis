@@ -1,8 +1,9 @@
+import { usePagination } from '../hooks/usePagination'
 import { Icon } from '../components/ui/Icon'
 import { SectionHead } from '../components/SectionHead'
 import { EmptyBox } from '../components/ui/EmptyBox'
 import { Tag } from '../components/ui/Tag'
-import { useHoursAccounts, useAppStore } from '../store/useAppStore'
+import { useAppStore } from '../store/useAppStore'
 import { fmtHours, lessonsLeft, money, num } from '../utils/format'
 import type { CoachHourAccount } from '../types'
 import { Button, LinearProgress } from '@mui/material'
@@ -115,10 +116,10 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
       )}
 
       {canManage && <div className="card-actions hours-edit">
-        <Button startIcon={<Icon name="plus-circle" />} variant="contained" size="small" onClick={() => openModal({ kind: 'hours', id: acc.id, addRecharge: true })}>
+        <Button startIcon={<Icon name="plus-circle" />} variant="contained" size="small" onClick={() => openModal({ kind: 'hours', id: acc.id, account: acc, addRecharge: true })}>
           充值
         </Button>
-        <Button startIcon={<Icon name="edit-2" />} variant="outlined" size="small" onClick={() => openModal({ kind: 'hours', id: acc.id })}>
+        <Button startIcon={<Icon name="edit-2" />} variant="outlined" size="small" onClick={() => openModal({ kind: 'hours', id: acc.id, account: acc })}>
           编辑
         </Button>
         <Button startIcon={<Icon name="trash-2" />} variant="outlined" size="small" color="error" onClick={onDelete}>
@@ -130,11 +131,15 @@ function HoursCard({ acc, mine }: { acc: CoachHourAccount; mine: boolean }) {
 }
 
 export function HoursView() {
-  const { mine, family } = useHoursAccounts()
+  const accounts = useAppStore((s) => s.data.metrics?.accounts) ?? []
   const me = useAppStore((s) => s.data.me)
   const openModal = useAppStore((s) => s.openModal)
 
-  const others = family.filter((a) => a.userId !== me?.id)
+  const { listRef, list, total, status, pager } = usePagination('hours')
+  const mine = accounts.filter((a) => a.userId === me?.id)
+  const others = accounts.filter((a) => a.userId !== me?.id)
+  const pageMine = list.filter((a) => a.userId === me?.id)
+  const pageOthers = list.filter((a) => a.userId !== me?.id)
 
   return (
     <section className="view">
@@ -147,18 +152,18 @@ export function HoursView() {
         }
       />
 
-      <div id="hoursBody">
-        {mine.length > 0 ? (
+      <div ref={listRef} id="hoursBody">
+        {status || (pageMine.length > 0 ? (
           <>
             <div className="hours-family-head">
               <h3>我的教练学时</h3>
               <Tag>{mine.length} 个教练</Tag>
             </div>
-            {mine.map((a) => (
+            {pageMine.map((a) => (
               <HoursCard key={a.id} acc={a} mine />
             ))}
           </>
-        ) : !others.length && (
+        ) : !total && (
           <EmptyBox
             title="还没有教练学时账户"
             desc="点右上角「添加教练学时」，按教练建立账户并填写购买的总学时。"
@@ -168,15 +173,15 @@ export function HoursView() {
               </Button>
             }
           />
-        )}
+        ))}
 
-        {others.length > 0 && (
+        {!status && pageOthers.length > 0 && (
           <>
             <div className="hours-family-head">
               <h3>家庭成员学时</h3>
               <Tag>{others.length} 个账户</Tag>
             </div>
-            {others.map((a) => (
+            {pageOthers.map((a) => (
               <HoursCard key={a.id} acc={a} mine={false} />
             ))}
           </>
@@ -186,6 +191,7 @@ export function HoursView() {
           记课时可选择自己或家人的学时账户。只有选中的账户会扣减学时，体验课、自主练习和未勾选「计入报班学时」的课程不扣减。
         </p>
       </div>
+      {pager}
     </section>
   )
 }

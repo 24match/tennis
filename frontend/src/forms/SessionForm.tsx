@@ -14,7 +14,7 @@ import {
   ToggleButtonGroup,
   Tooltip,
 } from '@mui/material'
-import { fetchFamilyUsers, type FamilyUser } from '../api/client'
+import { checkSessionDate, fetchFamilyUsers, type FamilyUser } from '../api/client'
 import { HintBox } from '../components/ui/HintBox'
 import { Modal } from '../components/ui/Modal'
 import { SubmitButton } from '../components/ui/SubmitButton'
@@ -24,29 +24,12 @@ import { askConfirm } from '../store/useConfirmStore'
 import { useAppStore } from '../store/useAppStore'
 import { tokens } from '../theme/tokens'
 import type { Booking, Lesson, LessonSkill } from '../types'
-import { fmtDate, fmtHours, num, sortedBookings, splitSlot, todayStr } from '../utils/format'
+import { fmtDate, fmtHours, num, splitSlot, todayStr } from '../utils/format'
 
 interface SkillRowState {
   skillId: string
   level: number
   note: string
-}
-
-/** 最近使用过的场地（按名称去重），用于输入框的下拉提示与整档带出 */
-function useRecentVenues() {
-  const bookings = useAppStore((s) => s.data.bookings)
-  return useMemo(() => {
-    const seen = new Set<string>()
-    const out: Booking[] = []
-    sortedBookings(bookings).forEach((b) => {
-      const n = (b.name || '').trim()
-      if (n && !seen.has(n)) {
-        seen.add(n)
-        out.push(b)
-      }
-    })
-    return out
-  }, [bookings])
 }
 
 /**
@@ -58,27 +41,19 @@ function useRecentVenues() {
  * 入口约定沿用原来的 modal kind：kind='lesson' 从课程手记 / 总览进入，
  * kind='booking' 从场地记录 / 打球统计进入，带 id 表示编辑对应记录。
  */
-export function SessionForm({ source, id }: { source: 'lesson' | 'booking'; id?: string }) {
-  const lessons = useAppStore((s) => s.data.lessons)
-  const bookings = useAppStore((s) => s.data.bookings)
-  const hours = useAppStore((s) => s.data.hours)
-  const skills = useAppStore((s) => s.data.skills)
+export function SessionForm({ source }: { source: 'lesson' | 'booking' }) {
+  const metrics = useAppStore((s) => s.data.metrics)
+  const skills = metrics?.skills ?? []
+  const lesson = useAppStore((s) => s.modal?.lesson)
+  const existingBooking = useAppStore((s) => s.modal?.booking)
   const me = useAppStore((s) => s.data.me)
   const familyView = useAppStore((s) => s.familyView)
   const closeModal = useAppStore((s) => s.closeModal)
   const saveSession = useAppStore((s) => s.saveSession)
   const showToast = useAppStore((s) => s.showToast)
 
-  const venues = useRecentVenues()
+  const venues = metrics?.venues ?? []
   const latestVenue = venues[0]
-
-  const existingLesson = source === 'lesson' && id ? lessons.find((x) => x.id === id) : undefined
-  const editingBooking = source === 'booking' && id ? bookings.find((x) => x.id === id) : undefined
-  const linkedLesson = editingBooking ? lessons.find((x) => x.bookingId === editingBooking.id) : undefined
-  const lesson = existingLesson ?? linkedLesson
-  const existingBooking =
-    editingBooking ??
-    (existingLesson?.bookingId ? bookings.find((x) => x.id === existingLesson.bookingId) : undefined)
   const editing = Boolean(lesson || existingBooking)
 
   const [kind, setKind] = useState(lesson?.kind ?? (source === 'booking' ? '自主练习' : '私教课'))
@@ -151,10 +126,10 @@ export function SessionForm({ source, id }: { source: 'lesson' | 'booking'; id?:
     }
   }, [familyId])
 
-  const accounts = (hours?.family ?? []).filter((a) => a.familyId === familyId)
+  const accounts = (metrics?.accounts ?? []).filter((a) => a.familyId === familyId)
   const [accountId, setAccountId] = useState(() => {
     if (!lesson) {
-      const mine = (hours?.mine ?? []).filter((a) => a.familyId === familyId)
+      const mine = accounts.filter((a) => a.userId === me?.id)
       return mine.length === 1 ? mine[0].id : ''
     }
     if (lesson.hoursAccountId) return lesson.hoursAccountId
@@ -217,17 +192,52 @@ export function SessionForm({ source, id }: { source: 'lesson' | 'booking'; id?:
   }
 
   /** 选中历史场地时，把稳定的场地信息一并带出 */
-  const pickVenue = (v: Booking) => {
+  const pickVenue = (v: typeof venues[number]) => {
     setName(v.name)
     chooseType(v.type || 'outdoor')
     setSurface(v.surface || '硬地')
     setComboOpen(false)
   }
 
+  const submitting = useRef(false)
   const onSubmit = async () => {
+    if (submitting.current) return
+    submitting.current = true
+    try {
+      await validateAndSave()
+    } finally {
+      submitting.current = false
+    }
+  }
+
+  const validateAndSave = async () => {
     if (venueRequired && !name.trim()) {
       showToast('请填写场地名称', 'info')
       return
+    }
+    // 同一场球可能同时有场地和课程，只提醒一次。原日期上的普通编辑无需确认。
+    const originalDate = lesson?.date ?? existingBooking?.date
+    if (date !== originalDate) {
+      const ownerId = existingBooking?.userId ?? lesson?.userId ?? me?.id
+      let hasSession
+      try {
+        const result = await checkSessionDate({
+          date, owner: ownerId ?? '', family: familyView,
+          booking: existingBooking?.id ?? '', lesson: lesson?.id ?? '',
+        })
+        hasSession = result.exists
+      } catch {
+        showToast('同日记录查询失败，请重试', 'error')
+        return
+      }
+      if (hasSession) {
+        const day = date === todayStr() ? '今日' : fmtDate(date)
+        const ok = await askConfirm(`${day}已有打球记录，是否继续保存？`, {
+          title: '同日记录提醒',
+          confirmText: '继续保存',
+        })
+        if (!ok) return
+      }
     }
     // 课程记录改为非课程类型：确认后只保留场地记录
     if (!showLesson && lesson?.id) {
@@ -345,7 +355,7 @@ export function SessionForm({ source, id }: { source: 'lesson' | 'booking'; id?:
           options={LESSON_KINDS}
         />
         <TextInput label="日期" name="date" value={date} onChange={setDate} type="date" required />
-        <div className="time-range">
+        <div className="time-range" style={{ alignSelf: 'start' }}>
           <TextField
             type="time"
             label="开始"
@@ -374,6 +384,7 @@ export function SessionForm({ source, id }: { source: 'lesson' | 'booking'; id?:
         </div>
         <TextInput
           label="时长（分钟）"
+          helperText={`本场 ${fmtHours(num(duration) / 60)} 小时 · 按起止时间计算，也可手动修改`}
           name="duration"
           value={duration}
           onChange={setDuration}
@@ -386,6 +397,9 @@ export function SessionForm({ source, id }: { source: 'lesson' | 'booking'; id?:
           ref={nameFieldRef}
           className="full"
           label="场地名称"
+          helperText={!showLesson
+            ? '仅记入场地记录，不计入课程手记。'
+            : venueRequired ? '保存后自动关联本次场地和课程。' : '填写场地可关联课程，留空则只保存课程。'}
           name="name"
           value={name}
           placeholder="如：体育中心 3 号场"
@@ -480,11 +494,6 @@ export function SessionForm({ source, id }: { source: 'lesson' | 'booking'; id?:
             )}
           </>
         )}
-        <HintBox className="full" sx={{ mt: 0 }}>
-          {showLesson
-            ? '填写场地名称后，保存时会同时写入一条场地记录并自动关联到本堂课；留空则只保存课程。'
-            : '这类记录只写入场地记录，不会出现在课程手记中。'}
-        </HintBox>
       </div>
 
       <div className="form-section">
@@ -519,7 +528,7 @@ export function SessionForm({ source, id }: { source: 'lesson' | 'booking'; id?:
       >
         {COURT_TYPES.map((t) => (
           <ToggleButton key={t.id} value={t.id}>
-            <span style={{ fontSize: 17, lineHeight: 1 }}>{t.icon}</span>
+            <Icon name={t.icon} size={17} />
             {t.label}
           </ToggleButton>
         ))}
@@ -535,6 +544,7 @@ export function SessionForm({ source, id }: { source: 'lesson' | 'booking'; id?:
         />
         <TextInput
           label="场地费用（元）"
+          placeholder="留空视为免费场"
           name="cost"
           value={cost}
           onChange={setCost}
@@ -543,6 +553,7 @@ export function SessionForm({ source, id }: { source: 'lesson' | 'booking'; id?:
           step="0.01"
         />
         <Autocomplete<{ id: string; label: string; username: string }, false, false, true>
+          className="full"
           freeSolo
           options={partnerOptions}
           inputValue={partners}
@@ -573,6 +584,9 @@ export function SessionForm({ source, id }: { source: 'lesson' | 'booking'; id?:
               label="同行 / 约球对象"
               name="partners"
               placeholder="下拉选家人或直接输入"
+              helperText={existingBooking?.syncedFrom
+                ? '家人共享的场次，修改仅对自己生效。'
+                : '选择家人后，本场记录会同步给对方。其他同行人可直接输入。'}
             />
           )}
           renderOption={(props, o) => {
@@ -586,14 +600,6 @@ export function SessionForm({ source, id }: { source: 'lesson' | 'booking'; id?:
           }}
           noOptionsText="没有同家庭成员，可直接输入"
         />
-        <HintBox className="full" sx={{ mt: 0 }}>
-          {existingBooking?.syncedFrom
-            ? '这条场地由家人共享同步，编辑只影响你自己的记录。'
-            : '可下拉选择同家庭成员，也可直接输入其他同行人；选择家人时会自动把本场场地同步到他的记录中。'}
-        </HintBox>
-        <HintBox className="full" sx={{ mt: 0 }}>
-          本场 {fmtHours(num(duration) / 60)} 小时；场地费用留空视为免费场。填写起止时间会自动计算时长，也可以直接输入分钟数。
-        </HintBox>
         {!showLesson && (
           <TextArea
             label="备注"

@@ -46,16 +46,12 @@ function newRecharge() {
 }
 
 export function HoursForm({ id, addRecharge }: { id?: string; addRecharge?: boolean }) {
-  const lessons = useAppStore((s) => s.data.lessons)
-  const hours = useAppStore((s) => s.data.hours)
+  const metrics = useAppStore((s) => s.data.metrics)
+  const existing = useAppStore((s) => s.modal?.account)
   const closeModal = useAppStore((s) => s.closeModal)
   const saveHoursAccount = useAppStore((s) => s.saveHoursAccount)
 
-  const all = useMemo(
-    () => [...(hours?.family || []), ...(hours?.mine || [])],
-    [hours],
-  )
-  const acc = (id ? all.find((a) => a.id === id) : null) || ({} as (typeof all)[number])
+  const acc = existing ?? ({} as import('../types').CoachHourAccount)
 
   const [coach, setCoach] = useState(acc.coach || '')
   const needsSplit = (acc.recharges?.length ?? 0) > 1 && acc.recharges?.some((r) => r.hours == null)
@@ -84,16 +80,10 @@ export function HoursForm({ id, addRecharge }: { id?: string; addRecharge?: bool
 
   /** 已知教练名：来自课程记录与已有学时账户 */
   const coachOpts = useMemo(() => {
-    const set = new Set<string>()
-    lessons.forEach((l) => {
-      const c = (l.coach || '').trim()
-      if (c && c !== '自主') set.add(c)
-    })
-    ;(hours?.family || []).forEach((a) => {
-      if (a.coach) set.add(a.coach)
-    })
+    const set = new Set(metrics?.coaches)
+    metrics?.accounts.forEach((a) => set.add(a.coach))
     return [...set]
-  }, [lessons, hours])
+  }, [metrics])
 
   const onSubmit = async () => {
     await saveHoursAccount({

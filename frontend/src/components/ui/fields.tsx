@@ -13,6 +13,7 @@ interface TextInputProps {
   onChange: (value: string) => void
   type?: 'text' | 'date' | 'time' | 'number' | 'password' | 'search'
   placeholder?: string
+  helperText?: string
   required?: boolean
   /** 跨满整行（配合 .form-grid 的两列网格） */
   full?: boolean
@@ -29,6 +30,7 @@ export function TextInput({
   onChange,
   type = 'text',
   placeholder,
+  helperText,
   required,
   full,
   step,
@@ -45,6 +47,7 @@ export function TextInput({
       onChange={(e) => onChange(e.target.value)}
       type={type}
       placeholder={placeholder}
+      helperText={helperText}
       required={required}
       autoComplete={autoComplete}
       slotProps={{ htmlInput: { step, min, list } }}

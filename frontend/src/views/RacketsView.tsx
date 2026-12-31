@@ -1,5 +1,7 @@
+import { usePagination } from '../hooks/usePagination'
 import { Icon } from '../components/ui/Icon'
-import { useMemo, type CSSProperties } from 'react'
+import { BrandLogo } from '../components/ui/BrandLogo'
+import { type CSSProperties } from 'react'
 import { SectionHead } from '../components/SectionHead'
 import { SearchInput, Toolbar } from '../components/Toolbar'
 import { EmptyBox } from '../components/ui/EmptyBox'
@@ -10,31 +12,14 @@ import { Button, IconButton, Tooltip } from '@mui/material'
 import { askConfirm } from '../store/useConfirmStore'
 
 export function RacketsView() {
-  const rackets = useAppStore((s) => s.data.rackets)
+  const categories = useAppStore((s) => s.data.metrics?.categories) ?? []
+  const all = useAppStore((s) => s.data.me?.role === 'super' ? s.data.summary?.familyTotals.rackets : s.data.summary?.mine.rackets) ?? 0
   const filters = useAppStore((s) => s.filters)
   const setFilter = useAppStore((s) => s.setFilter)
   const openModal = useAppStore((s) => s.openModal)
   const removeRecord = useAppStore((s) => s.removeRecord)
-  const categories = useMemo(() => {
-    const groups = new Map<string, number[]>()
-    for (const item of rackets) {
-      const name = item.category || '网球拍'
-      if (!groups.has(name)) groups.set(name, [])
-      groups.get(name)!.push(item.cost)
-    }
-    return Array.from(groups, ([name, costs]) => ({ name, total: sumCost(costs) }))
-      .sort((a, b) => b.total - a.total)
-  }, [rackets])
-
   const q = filters.racket.trim().toLowerCase()
-
-  const list = useMemo(
-    () =>
-      [...rackets]
-        .sort((a, b) => (b.buyDate || '').localeCompare(a.buyDate || ''))
-        .filter((r) => !q || [r.category || '网球拍', r.brand, r.model, r.shop, r.notes, r.strings].join(' ').toLowerCase().includes(q)),
-    [rackets, q],
-  )
+  const { listRef, list, total, status, pager } = usePagination('rackets', { q })
 
   const onDelete = async (id: string) => {
     if (!(await askConfirm('确定删除这笔装备花费吗？', { title: '确认操作', destructive: true }))) return
@@ -54,7 +39,7 @@ export function RacketsView() {
 
       <div className="equipment-summary">
         <div>
-          <span>累计装备花费 · {rackets.length} 件</span>
+          <span>累计装备花费 · {all} 件</span>
           <strong>{money(sumCost(categories.map((c) => c.total)))}</strong>
         </div>
         {categories.map(({ name, total }) => (
@@ -65,7 +50,7 @@ export function RacketsView() {
         ))}
       </div>
 
-      <Toolbar count={`共 ${list.length} / ${rackets.length} 件`}>
+      <Toolbar count={`共 ${total} / ${all} 件`}>
         <SearchInput
           id="racketSearch"
           value={filters.racket}
@@ -74,8 +59,8 @@ export function RacketsView() {
         />
       </Toolbar>
 
-      <div className="card-list" id="racketList">
-        {list.length === 0 ? (
+      <div ref={listRef} className="card-list" id="racketList">
+        {status || (list.length === 0 ? (
           <EmptyBox
             title={q ? '没有匹配的装备' : '还没有装备记录'}
             desc={q ? '换个关键词试试。' : '记下第一件装备的购买日期和价格。'}
@@ -94,24 +79,27 @@ export function RacketsView() {
               key={r.id}
               style={{ '--type-color': '#b18b3f' } as CSSProperties}
             >
-              <div>
-                <div className="court-title">
-                  <Tag tone="grass">{r.category || '网球拍'}</Tag>
-                  {[r.brand, r.model].filter(Boolean).join(' ')}
+              <div className="equipment-info">
+                <BrandLogo name={r.brand} />
+                <div>
+                  <div className="court-title">
+                    <Tag tone="grass">{r.category || '网球拍'}</Tag>
+                    {[r.brand, r.model].filter(Boolean).join(' ')}
+                  </div>
+                  <div className="court-meta">
+                    <span><Icon name="calendar" size={14} />购入 {fmtDate(r.buyDate)}</span>
+                    {r.shop ? <span>渠道：{r.shop}</span> : null}
+                    {r.strings ? <span>线：{r.strings}</span> : null}
+                  </div>
+                  {r.notes && <div className="court-notes">{r.notes}</div>}
                 </div>
-                <div className="court-meta">
-                  <span><Icon name="calendar" size={14} />购入 {fmtDate(r.buyDate)}</span>
-                  {r.shop ? <span>渠道：{r.shop}</span> : null}
-                  {r.strings ? <span>线：{r.strings}</span> : null}
-                </div>
-                {r.notes && <div className="court-notes">{r.notes}</div>}
               </div>
 
               <div className="court-side">
                 <div className="court-cost">{money(r.cost)}</div>
                 <div className="card-actions">
                   <Tooltip title="编辑" arrow placement="top">
-                    <IconButton size="small" onClick={() => openModal({ kind: 'racket', id: r.id })} >
+                    <IconButton size="small" onClick={() => openModal({ kind: 'racket', id: r.id, racket: r })} >
                       <Icon name="edit-2" />
                     </IconButton>
                   </Tooltip>
@@ -124,8 +112,9 @@ export function RacketsView() {
               </div>
             </article>
           ))
-        )}
+        ))}
       </div>
+      {pager}
     </section>
   )
 }

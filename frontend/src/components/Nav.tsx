@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { CourtCrest } from './ui/CourtCrest'
 import { Icon, type IconName } from './ui/Icon'
-import { Button, Drawer, IconButton, ListItemButton, MenuItem, Select, Tab, Tabs, Tooltip, useMediaQuery } from '@mui/material'
-import { Tag } from './ui/Tag'
+import { Button, ButtonBase, ClickAwayListener, Drawer, IconButton, ListItemButton, MenuItem, Select, Tab, Tabs, useMediaQuery } from '@mui/material'
+import type { User } from '../types'
 import { VIEW_META, type ViewKey } from '../constants'
 import { useAppStore } from '../store/useAppStore'
 
@@ -75,16 +75,74 @@ function MobileNav({ view, onChange, tabs, scope, account }: Navigation & {
   )
 }
 
+function AccountMenu({ me, closeDrawer }: { me: User; closeDrawer?: () => void }) {
+  const [mode, setMode] = useState<'hover' | 'click' | null>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const doLogout = useAppStore((s) => s.doLogout)
+  const openModal = useAppStore((s) => s.openModal)
+
+  const isSuper = me.role === 'super'
+  const close = () => setMode(null)
+  const choose = (action: () => void) => {
+    close()
+    closeDrawer?.()
+    action()
+  }
+
+  return (
+    <ClickAwayListener onClickAway={close}>
+      <div className="account-menu"
+        onPointerEnter={(e) => {
+          if (!closeDrawer && e.pointerType === 'mouse' && !mode) setMode('hover')
+        }}
+        onPointerLeave={(e) => {
+          if (mode === 'hover' && !e.currentTarget.contains(document.activeElement)) close()
+        }}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) close()
+        }}
+        onKeyDown={(e) => {
+          if (mode && e.key === 'Escape') {
+            e.stopPropagation()
+            close()
+            trigger.current?.focus()
+          }
+        }}
+      >
+        <ButtonBase ref={trigger} className="user-chip" aria-expanded={!!mode}
+          aria-controls={mode ? 'account-actions' : undefined}
+          onClick={() => setMode(mode === 'click' ? null : 'click')}>
+          <span className="user-avatar"><Icon name="user" size={16} /></span>
+          <b>{me.displayName || me.username}</b>
+          <Icon name="chevron-down" size={14} />
+        </ButtonBase>
+        {mode && (
+          <div id="account-actions" className="account-actions">
+            <div className="account-summary">
+              <b>{me.username}</b>
+              {isSuper ? '超级管理员' : ['家庭成员', me.familyName].filter(Boolean).join(' · ')}
+            </div>
+            {!isSuper && (
+              <ButtonBase onClick={() => choose(() => openModal({ kind: 'password' }))}>
+                <Icon name="key" />改密码
+              </ButtonBase>
+            )}
+            <ButtonBase onClick={() => choose(doLogout)}>
+              <Icon name="log-out" />退出
+            </ButtonBase>
+          </div>
+        )}
+      </div>
+    </ClickAwayListener>
+  )
+}
+
 export function Nav({ view, onChange }: Navigation) {
   const me = useAppStore((s) => s.data.me)
   const families = useAppStore((s) => s.data.families)
   const familyView = useAppStore((s) => s.familyView)
   const switchFamily = useAppStore((s) => s.switchFamily)
-  const doLogout = useAppStore((s) => s.doLogout)
-  const openModal = useAppStore((s) => s.openModal)
-
   const isSuper = me?.role === 'super'
-  const roleText = isSuper ? '超级管理员' : '家庭成员'
   const visibleTabs = TABS.filter((t) => !t.superOnly || isSuper)
 
   const mobile = useMediaQuery('(max-width:820px)')
@@ -113,34 +171,7 @@ export function Nav({ view, onChange }: Navigation) {
         </Select>
       )}
 
-      {me && (
-        <Tooltip title={me.username} arrow placement="bottom">
-          <span className="user-chip">
-            <Icon name="user" size={15} />
-            <b>{me.displayName || me.username}</b>
-            <Tag tone={isSuper ? 'purple' : 'neutral'}>{roleText}</Tag>
-            {!isSuper && <span className="user-family">{me.familyName || ''}</span>}
-          </span>
-        </Tooltip>
-      )}
-
-      {me && !isSuper && (
-        <Button startIcon={<Icon name="key" />} variant="text" size="small" onClick={() => {
-          close?.()
-          openModal({ kind: 'password' })
-        }}>
-          改密码
-        </Button>
-      )}
-
-      {me && (
-        <Button startIcon={<Icon name="log-out" />} variant="text" size="small" onClick={() => {
-          close?.()
-          doLogout()
-        }}>
-          退出
-        </Button>
-      )}
+      {me && <AccountMenu me={me} closeDrawer={close} />}
     </div>
   )
 

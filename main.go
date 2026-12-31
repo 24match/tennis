@@ -17,7 +17,7 @@ import (
 )
 
 // appVersion 是应用版本号。每次发布只需改这一处：health 接口与页面页脚都会同步显示。
-const appVersion = "v2026.12.30.3"
+const appVersion = "v2026.12.31.1"
 
 //go:embed schema.sql
 var schemaSQL string
@@ -227,6 +227,7 @@ func main() {
 	mux.HandleFunc("/api/hours", requireAuth(db, hoursHandler(db)))
 	mux.HandleFunc("/api/sessions", requireAuth(db, sessionHandler(db)))
 	mux.HandleFunc("/api/state", requireAuth(db, stateHandler(db)))
+	mux.HandleFunc("/api/pages/", requireAuth(db, pageHandler(db)))
 	for _, res := range []string{"lessons", "bookings", "rackets", "skills"} {
 		r := res
 		mux.HandleFunc("/api/"+r, requireAuth(db, collectionHandler(db, r)))

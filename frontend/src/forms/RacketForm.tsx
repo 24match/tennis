@@ -6,14 +6,15 @@ import { SelectInput, TextArea, TextInput } from '../components/ui/fields'
 import { useAppStore } from '../store/useAppStore'
 import type { Racket } from '../types'
 import { num, todayStr } from '../utils/format'
-import { Button } from '@mui/material'
+import { Button, ButtonBase } from '@mui/material'
+import { BrandLogo } from '../components/ui/BrandLogo'
+import { brands, findBrand } from '../utils/brands'
 
 export function RacketForm({ id }: { id?: string }) {
-  const rackets = useAppStore((s) => s.data.rackets)
+  const existing = useAppStore((s) => s.modal?.racket)
   const closeModal = useAppStore((s) => s.closeModal)
   const saveRacket = useAppStore((s) => s.saveRacket)
 
-  const existing = id ? rackets.find((x) => x.id === id) : undefined
 
   const [category, setCategory] = useState(existing?.category || '网球拍')
   const isRacket = category === '网球拍'
@@ -86,12 +87,21 @@ export function RacketForm({ id }: { id?: string }) {
           step="0.01"
           required
         />
+        <div className="full brand-options" role="group" aria-label="常用品牌">
+          {brands.map((item) => (
+            <ButtonBase key={item.name} type="button" aria-pressed={findBrand(brand) === item}
+              onClick={() => setBrand(item.name)} title={item.cn}>
+              <BrandLogo name={item.name} />
+              {item.name}
+            </ButtonBase>
+          ))}
+        </div>
         <TextInput
           label="品牌"
           name="brand"
           value={brand}
           onChange={setBrand}
-          placeholder="如：Yonex / Wilson / Head"
+          placeholder="点选上方品牌或手动输入"
         />
         <TextInput
           label="名称或型号"

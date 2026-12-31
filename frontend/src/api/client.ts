@@ -1,4 +1,4 @@
-import type { AppData, Booking, CoachHour, Lesson } from '../types'
+import type { AppData, Dashboard, User, Booking, CoachHour, Lesson } from '../types'
 
 /**
  * 极薄的 API 客户端。
@@ -83,6 +83,12 @@ export const logout = () => apiFetch('/auth/logout', { method: 'POST' })
 
 export const changePassword = (payload: { oldPassword: string; newPassword: string }) =>
   apiFetch('/auth/password', { method: 'POST', body: payload })
+
+export const fetchDashboard = (today: string, family: string) =>
+  apiFetch<{ me: User; metrics: Dashboard }>(`/pages/dashboard?${new URLSearchParams({ today, family })}`)
+
+export const checkSessionDate = (params: Record<string, string>) =>
+  apiFetch<{ exists: boolean }>(`/pages/same-day?${new URLSearchParams(params)}`)
 
 export const fetchState = (family?: string) =>
   apiFetch<Partial<AppData>>(`/state${family ? `?family=${encodeURIComponent(family)}` : ''}`)

@@ -107,7 +107,7 @@ export function safeUrl(url?: string): string {
 }
 
 /** 课程标题：类型 + 教练 */
-export function lessonTitle(l: Lesson): string {
+export function lessonTitle(l: Pick<Lesson, 'kind' | 'coach'>): string {
   const parts: string[] = []
   if (l.kind) parts.push(l.kind)
   if (l.coach) parts.push(l.coach)

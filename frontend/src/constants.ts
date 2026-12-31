@@ -1,4 +1,4 @@
-/** 业务常量：与旧版 web/app.js 顶部的定义保持一致。 */
+import type { IconName } from './components/ui/Icon'
 
 export interface Level {
   v: number
@@ -8,7 +8,7 @@ export interface Level {
 export interface CourtType {
   id: string
   label: string
-  icon: string
+  icon: IconName
   color: string
 }
 
@@ -21,10 +21,10 @@ export const LEVELS: Level[] = [
 ]
 
 export const COURT_TYPES: CourtType[] = [
-  { id: 'outdoor', label: '室外场', icon: '☀', color: '#2e7a4f' },
-  { id: 'indoor', label: '室内场', icon: '⌂', color: '#4a2b4f' },
-  { id: 'machine', label: '发球机场', icon: '◉', color: '#b18b3f' },
-  { id: 'other', label: '其他场地', icon: '◇', color: '#8a8b76' },
+  { id: 'outdoor', label: '室外场', icon: 'sun', color: '#2e7a4f' },
+  { id: 'indoor', label: '室内场', icon: 'home', color: '#4a2b4f' },
+  { id: 'machine', label: '发球机场', icon: 'target', color: '#b18b3f' },
+  { id: 'other', label: '其他场地', icon: 'grid', color: '#8a8b76' },
 ]
 
 export const SURFACES = ['草地', '硬地', '红土', '室内地毯', '塑胶', '未知']

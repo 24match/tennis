@@ -1,5 +1,5 @@
+import { usePagination } from '../hooks/usePagination'
 import { Icon } from '../components/ui/Icon'
-import { useMemo } from 'react'
 import { Button, IconButton, Tooltip } from '@mui/material'
 import { SectionHead } from '../components/SectionHead'
 import { SearchInput, Toolbar } from '../components/Toolbar'
@@ -13,14 +13,13 @@ import {
   lessonTitle,
   levelLabel,
   num,
-  sortedLessons,
   typeOf,
 } from '../utils/format'
 
 export function LessonsView() {
-  const lessons = useAppStore((s) => s.data.lessons)
-  const accounts = useAppStore((s) => s.data.hours?.family)
-  const bookings = useAppStore((s) => s.data.bookings)
+  const metrics = useAppStore((s) => s.data.metrics)
+  const accounts = metrics?.accounts
+  const all = useAppStore((s) => s.data.me?.role === 'super' ? s.data.summary?.familyTotals.lessons : s.data.summary?.mine.lessons) ?? 0
   const filters = useAppStore((s) => s.filters)
   const setFilter = useAppStore((s) => s.setFilter)
   const openModal = useAppStore((s) => s.openModal)
@@ -28,23 +27,7 @@ export function LessonsView() {
 
   const q = filters.lesson.trim().toLowerCase()
 
-  const list = useMemo(() => {
-    const sorted = sortedLessons(lessons)
-    if (!q) return sorted
-    return sorted.filter((l) =>
-      [
-        l.date,
-        l.kind,
-        l.coach,
-        l.notes,
-        l.nextFocus,
-        ...(l.skills || []).map((s) => s.name + ' ' + s.note),
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(q),
-    )
-  }, [lessons, q])
+  const { listRef, list, start, total, status, pager } = usePagination('lessons', { q })
 
   const onDelete = async (id: string) => {
     if (!(await askConfirm('确定删除这堂课程记录吗？', { title: '确认操作', destructive: true }))) return
@@ -62,7 +45,7 @@ export function LessonsView() {
         }
       />
 
-      <Toolbar count={`共 ${list.length} / ${lessons.length} 堂`}>
+      <Toolbar count={`共 ${total} / ${all} 堂`}>
         <SearchInput
           id="lessonSearch"
           value={filters.lesson}
@@ -71,8 +54,8 @@ export function LessonsView() {
         />
       </Toolbar>
 
-      <div className="card-list">
-        {list.length === 0 ? (
+      <div ref={listRef} className="card-list">
+        {status || (list.length === 0 ? (
           <EmptyBox
             title={q ? '没有匹配的课程' : '还没有课程记录'}
             desc={q ? '换个关键词试试。' : '记下第一堂课：练了什么动作、练到哪一步、下次要改什么。'}
@@ -85,12 +68,11 @@ export function LessonsView() {
             }
           />
         ) : (
-          list.map((l) => {
+          list.map((l, i) => {
             const d = dateParts(l.date)
             const account = accounts?.find((a) => a.id === l.hoursAccountId)
-            const bk = bookings.find((b) => b.id === l.bookingId)
-            // 编号沿用原始顺序（未排序）的次序，与旧版保持一致
-            const no = String(lessons.length - lessons.findIndex((x) => x.id === l.id)).padStart(3, '0')
+            const bk = l.booking
+            const no = String(total - start - i).padStart(3, '0')
             const mood = num(l.mood)
 
             return (
@@ -129,7 +111,7 @@ export function LessonsView() {
 
                     <div className="card-actions">
                       <Tooltip title="编辑" arrow placement="top">
-                        <IconButton size="small" onClick={() => openModal({ kind: 'lesson', id: l.id })} >
+                        <IconButton size="small" onClick={() => openModal({ kind: 'lesson', id: l.id, lesson: l, booking: bk })} >
                           <Icon name="edit-2" />
                         </IconButton>
                       </Tooltip>
@@ -187,8 +169,9 @@ export function LessonsView() {
               </article>
             )
           })
-        )}
+        ))}
       </div>
+      {pager}
     </section>
   )
 }

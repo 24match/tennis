@@ -1,47 +1,28 @@
+import { usePagination } from '../hooks/usePagination'
 import { Icon } from '../components/ui/Icon'
-import { useMemo } from 'react'
 import { SectionHead } from '../components/SectionHead'
 import { SearchInput, Toolbar } from '../components/Toolbar'
 import { EmptyBox } from '../components/ui/EmptyBox'
 import { Sparkline } from '../components/ui/Sparkline'
-import { useSkillProgressMap } from '../hooks/useDerived'
 import { useAppStore } from '../store/useAppStore'
 import { levelLabel, num } from '../utils/format'
 import { Button, IconButton, LinearProgress, Tooltip } from '@mui/material'
 import { askConfirm } from '../store/useConfirmStore'
 
 export function SkillsView() {
-  const skills = useAppStore((s) => s.data.skills)
+  const skills = useAppStore((s) => s.data.metrics?.skills) ?? []
   const filters = useAppStore((s) => s.filters)
   const setFilter = useAppStore((s) => s.setFilter)
   const openModal = useAppStore((s) => s.openModal)
   const removeRecord = useAppStore((s) => s.removeRecord)
-  const progress = useSkillProgressMap()
-
   const q = filters.skill.trim().toLowerCase()
-
-  /** 按 category 分组，保持原有顺序 */
-  const groups = useMemo(() => {
-    const map = new Map<string, typeof skills>()
-    skills.forEach((s) => {
-      const list = map.get(s.category) || []
-      list.push(s)
-      map.set(s.category, list)
-    })
-    return [...map.entries()]
-      .map(([cat, items]) => ({
-        cat,
-        items: items.filter(
-          (s) =>
-            !q ||
-            s.name.toLowerCase().includes(q) ||
-            (s.note || '').toLowerCase().includes(q),
-        ),
-      }))
-      .filter((g) => g.items.length > 0)
-  }, [skills, q])
-
-  const shown = groups.reduce((sum, g) => sum + g.items.length, 0)
+  const { listRef, list, total: shown, status, pager } = usePagination('skills', { q })
+  const groups = new Map<string, typeof list>()
+  for (const skill of list) {
+    if (!groups.has(skill.category)) groups.set(skill.category, [])
+    groups.get(skill.category)!.push(skill)
+  }
+  const visibleGroups = Array.from(groups, ([cat, items]) => ({ cat, items }))
 
   const onDelete = async (id: string) => {
     if (!(await askConfirm('确定从动作库删除吗？已记录的课程明细会保留名称快照。', { title: '确认操作', destructive: true }))) return
@@ -68,8 +49,8 @@ export function SkillsView() {
         />
       </Toolbar>
 
-      <div id="skillGroups">
-        {groups.length === 0 ? (
+      <div ref={listRef} id="skillGroups">
+        {status || (list.length === 0 ? (
           <EmptyBox
             title={q ? '没有匹配的大类' : '技术大类库是空的'}
             desc={q ? '换个关键词试试。' : '添加一个你想练的大类，之后在课程里给它打分。'}
@@ -82,7 +63,7 @@ export function SkillsView() {
             }
           />
         ) : (
-          groups.map((g) => (
+          visibleGroups.map((g) => (
             <div className="skill-group" key={g.cat}>
               <div className="group-head">
                 <h3>{g.cat}</h3>
@@ -91,7 +72,8 @@ export function SkillsView() {
               </div>
               <div className="skill-grid">
                 {g.items.map((s) => {
-                  const p = progress.get(s.id) || { history: [], max: 0, latest: 0, count: 0 }
+                  const p = { history: s.history, max: skills.find((item) => item.id === s.id)?.max ?? 0,
+                    latest: s.history.at(-1)?.level ?? 0, count: s.history.length }
                   const idle = p.count === 0
                   return (
                     <div className={`skill-card${idle ? ' idle' : ''}`} key={s.id}>
@@ -106,7 +88,7 @@ export function SkillsView() {
                         </div>
                         <div className="card-actions">
                           <Tooltip title="编辑" arrow placement="top">
-                            <IconButton size="small" onClick={() => openModal({ kind: 'skill', id: s.id })} >
+                            <IconButton size="small" onClick={() => openModal({ kind: 'skill', id: s.id, skill: s })} >
                               <Icon name="edit-2" />
                             </IconButton>
                           </Tooltip>
@@ -145,8 +127,9 @@ export function SkillsView() {
               </div>
             </div>
           ))
-        )}
+        ))}
       </div>
+      {pager}
     </section>
   )
 }

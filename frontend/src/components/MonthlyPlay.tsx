@@ -1,7 +1,7 @@
 import { Icon } from './ui/Icon'
 import { useState } from 'react'
 import { Button } from '@mui/material'
-import type { Booking } from '../types'
+import type { PlayDay } from '../types'
 import { fmtHours } from '../utils/format'
 import { dailyPlay, monthlyPlay } from '../utils/play'
 import { MonthlyBars, MonthlyPanel } from './MonthlyChart'
@@ -14,7 +14,7 @@ const metrics = {
 }
 type Metric = keyof typeof metrics
 
-export function MonthlyPlay({ sessions, onAdd }: { sessions: Booking[]; onAdd: () => void }) {
+export function MonthlyPlay({ sessions, onAdd }: { sessions: PlayDay[]; onAdd: () => void }) {
   const [metric, setMetric] = useState<Metric>('minutes')
   const current = metrics[metric]
   return (

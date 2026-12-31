@@ -152,7 +152,32 @@ export interface Racket {
 }
 
 /** /api/state 返回的整包数据 */
+export interface PlayDay {
+  date: string
+  type: string
+  count: number
+  minutes: number
+  free: number
+}
+
+export interface Dashboard {
+  families: Family[]
+  summary: Summary
+  days: PlayDay[]
+  entries: import('./utils/expenses').Expense[]
+  undated: number
+  bookingCount: number
+  courts: { type: string; n: number; linked: number; spend: number }[]
+  categories: { name: string; total: number }[]
+  venues: Pick<Booking, 'date' | 'name' | 'surface' | 'type' | 'timeSlot'>[]
+  coaches: string[]
+  accounts: Pick<CoachHourAccount, 'id' | 'userId' | 'familyId' | 'coach' | 'displayName'>[]
+  skills: (Omit<Skill, 'note'> & { max: number; count: number })[]
+  recent: Pick<Lesson, 'id' | 'date' | 'time' | 'kind' | 'coach' | 'skills'>[]
+}
+
 export interface AppData {
+  metrics?: Dashboard
   version: number
   demo: boolean
   me: User | null
@@ -200,6 +225,11 @@ export interface SessionPayload {
 
 export interface ModalState {
   kind: ModalKind
+  booking?: Booking
+  lesson?: Lesson
+  racket?: Racket
+  skill?: Skill
+  account?: CoachHourAccount
   addRecharge?: boolean
   /** 编辑时的主键；新建时为空 */
   id?: string
