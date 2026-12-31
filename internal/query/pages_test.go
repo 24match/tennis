@@ -1,4 +1,4 @@
-package main
+package query
 
 import (
 	"context"
@@ -8,6 +8,12 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"tennis-journal/internal/access"
+	"tennis-journal/internal/config"
+	"tennis-journal/internal/dashboard"
+	"tennis-journal/internal/database"
+	"tennis-journal/internal/model"
 )
 
 func TestPageFilters(t *testing.T) {
@@ -30,8 +36,8 @@ func TestReadPages(t *testing.T) {
 	if os.Getenv("TENNIS_READ_PAGES") != "1" {
 		t.Skip("set TENNIS_READ_PAGES=1 to run read-only checks")
 	}
-	loadDotEnv(".env")
-	db, err := openDB()
+	config.LoadDotEnv("../../.env")
+	db, err := database.Open()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,36 +47,36 @@ func TestReadPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var scopes []scope
+	var scopes []access.Scope
 	for rows.Next() {
-		u := new(User)
+		u := new(model.User)
 		if err = rows.Scan(&u.ID, &u.Role, &u.FamilyID); err != nil {
 			t.Fatal(err)
 		}
-		scopes = append(scopes, newScope(u, ""))
+		scopes = append(scopes, access.NewScope(u, ""))
 	}
 	rows.Close()
 	if len(scopes) == 0 {
 		t.Skip("no users")
 	}
 	for _, sc := range scopes {
-		if sc.me.Role == "super" {
+		if sc.Me.Role == "super" {
 			for _, m := range scopes {
-				if m.family != "" {
-					scopes = append(scopes, newScope(sc.me, m.family))
+				if m.Family != "" {
+					scopes = append(scopes, access.NewScope(sc.Me, m.Family))
 					break
 				}
 			}
 		}
 	}
 	for _, sc := range scopes {
-		raw, err := dashboard(ctx, db, sc, time.Now().Format("2006-01-02"))
+		raw, err := dashboard.Read(ctx, db, sc, time.Now().Format("2006-01-02"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		var d struct {
-			Summary     Summary
-			Families    []Family
+			Summary     model.Summary
+			Families    []model.Family
 			FamilyStats []struct {
 				ID             string
 				Cents          int64
@@ -85,13 +91,13 @@ func TestReadPages(t *testing.T) {
 		if err = json.Unmarshal(raw, &d); err != nil {
 			t.Fatal(err)
 		}
-		if sc.me.Role != "super" {
+		if sc.Me.Role != "super" {
 			if len(d.FamilyStats) != 0 || d.RemainingHours != 0 {
 				t.Fatal("member received admin statistics")
 			}
 		} else {
 			expected := len(d.Families)
-			if sc.family != "" {
+			if sc.Family != "" {
 				expected = 1
 			}
 			if len(d.FamilyStats) != expected {
@@ -100,7 +106,7 @@ func TestReadPages(t *testing.T) {
 			var games, minutes int
 			var cents int64
 			for _, row := range d.FamilyStats {
-				if sc.family != "" && sc.family != row.ID {
+				if sc.Family != "" && sc.Family != row.ID {
 					t.Fatal("family statistics outside selected scope")
 				}
 				games += row.Games
@@ -116,7 +122,7 @@ func TestReadPages(t *testing.T) {
 			}
 		}
 		totals := d.Summary.Mine
-		if sc.me.Role == "super" {
+		if sc.Me.Role == "super" {
 			totals = d.Summary.Family
 		}
 		n, linked := 0, 0
@@ -159,7 +165,7 @@ func TestReadPages(t *testing.T) {
 						t.Fatal("duplicate/missing id")
 					}
 					seen[item.ID] = true
-					if name != "skills" && name != "hours" && !sc.detailVisible(item.FamilyID, item.UserID) {
+					if name != "skills" && name != "hours" && !sc.DetailVisible(item.FamilyID, item.UserID) {
 						t.Fatal("scope violation")
 					}
 				}

@@ -11,6 +11,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"tennis-journal/internal/app"
+	"tennis-journal/internal/auth"
+	"tennis-journal/internal/database"
+	"tennis-journal/internal/model"
+	"tennis-journal/internal/state"
 )
 
 // TestSyncPartnerBookingSmoke 在真实数据库上验证同行家人同步的完整链路，
@@ -20,10 +26,12 @@ func TestSyncPartnerBookingSmoke(t *testing.T) {
 	if os.Getenv("TENNIS_JOURNAL_LIVE_TEST") != "1" {
 		t.Skip("需要 TENNIS_JOURNAL_LIVE_TEST=1 与真实数据库连接")
 	}
-	db, err := openDB()
+	db, err := database.Open()
 	if err != nil {
 		t.Skipf("无法连接数据库：%v", err)
 	}
+	t.Cleanup(func() { _ = db.Close() })
+	router := app.Router(db, webRoot(), appVersion)
 	ctx := context.Background()
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	famID := "zz-smoke-fam-" + suffix
@@ -61,13 +69,13 @@ func TestSyncPartnerBookingSmoke(t *testing.T) {
 
 	// 1. 下拉候选只含同家庭成员
 	req := httptest.NewRequest(http.MethodGet, "/api/family-users", nil)
-	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: tokA})
+	req.AddCookie(&http.Cookie{Name: auth.SessionCookie, Value: tokA})
 	rec := httptest.NewRecorder()
-	requireAuth(db, familyUsersHandler(db)).ServeHTTP(rec, req)
+	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("family-users 状态码 = %d, body=%s", rec.Code, rec.Body.String())
 	}
-	var users []User
+	var users []model.User
 	if err := json.Unmarshal(rec.Body.Bytes(), &users); err != nil {
 		t.Fatal(err)
 	}
@@ -78,9 +86,9 @@ func TestSyncPartnerBookingSmoke(t *testing.T) {
 	post := func(token string, payload map[string]interface{}) *httptest.ResponseRecorder {
 		raw, _ := json.Marshal(payload)
 		r := httptest.NewRequest(http.MethodPost, "/api/sessions", bytes.NewReader(raw))
-		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+		r.AddCookie(&http.Cookie{Name: auth.SessionCookie, Value: token})
 		w := httptest.NewRecorder()
-		requireAuth(db, sessionHandler(db)).ServeHTTP(w, r)
+		router.ServeHTTP(w, r)
 		return w
 	}
 	booking := map[string]interface{}{
@@ -91,7 +99,9 @@ func TestSyncPartnerBookingSmoke(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("创建同步记录失败: %d %s", w.Code, w.Body.String())
 	}
-	var created struct{ BookingID string `json:"bookingId"` }
+	var created struct {
+		BookingID string `json:"bookingId"`
+	}
 	_ = json.Unmarshal(w.Body.Bytes(), &created)
 	if created.BookingID == "" {
 		t.Fatal("未返回 bookingId")
@@ -144,10 +154,10 @@ func TestSyncPartnerBookingSmoke(t *testing.T) {
 
 	// 3. 家人登录后能在自己的明细中看到同步副本
 	req = httptest.NewRequest(http.MethodGet, "/api/state", nil)
-	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: tokB})
+	req.AddCookie(&http.Cookie{Name: auth.SessionCookie, Value: tokB})
 	rec = httptest.NewRecorder()
-	requireAuth(db, stateHandler(db)).ServeHTTP(rec, req)
-	var st State
+	router.ServeHTTP(rec, req)
+	var st state.State
 	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
 		t.Fatal(err)
 	}
@@ -176,9 +186,9 @@ func TestSyncPartnerBookingSmoke(t *testing.T) {
 	}
 	checkCopy(1)
 	delReq := httptest.NewRequest(http.MethodDelete, "/api/bookings/"+created.BookingID, nil)
-	delReq.AddCookie(&http.Cookie{Name: sessionCookie, Value: tokA})
+	delReq.AddCookie(&http.Cookie{Name: auth.SessionCookie, Value: tokA})
 	delRec := httptest.NewRecorder()
-	requireAuth(db, itemHandler(db, "bookings")).ServeHTTP(delRec, delReq)
+	router.ServeHTTP(delRec, delReq)
 	if delRec.Code != http.StatusOK || !strings.Contains(delRec.Body.String(), `"ok":true`) {
 		t.Fatalf("删除原场地失败: %d %s", delRec.Code, delRec.Body.String())
 	}

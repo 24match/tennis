@@ -55,13 +55,29 @@
 
 ```
 .
-├── main.go            # 入口：路由、启动、-check/-ping 自检
-├── auth.go            # 家庭 / 用户 / 会话与登录
-├── db.go              # 连接串、建表、技术大类种子数据
-├── dashboard.sql      # 总览、家庭使用情况与费用统计
-├── pages.go           # 分页查询与可见范围
-├── handlers.go        # 业务接口
-├── models.go          # 数据结构
+├── main.go            # 入口、版本号、嵌入资源与启动自检
+├── internal/          # Go 后端
+│   ├── app/           # 路由、健康检查和命令行自检
+│   ├── config/        # 环境变量和连接配置
+│   ├── database/      # PostgreSQL 连接、迁移与检查
+│   ├── middleware/    # 登录认证和 CORS
+│   ├── httpx/         # JSON 请求与响应
+│   ├── static/        # 静态资源、SPA 回退和缓存
+│   ├── access/        # 明细、家庭范围和记录归属
+│   ├── model/         # 共享业务实体
+│   ├── auth/          # 密码、登录会话和当前用户
+│   ├── user/          # 用户管理
+│   ├── family/        # 家庭管理和成员选择
+│   ├── records/       # 通用集合和单条记录接口
+│   ├── lesson/        # 课程和动作评分
+│   ├── booking/       # 场地和同行同步
+│   ├── session/       # 场地与课程联合保存事务
+│   ├── hours/         # 学时账户、充值和消耗
+│   ├── racket/        # 装备
+│   ├── skill/         # 动作库及初始数据
+│   ├── query/         # 分页、搜索和同日查询
+│   ├── dashboard/     # 首页统计及嵌入的 dashboard.sql
+│   └── state/         # 整包读写、备份与恢复
 ├── schema.sql         # 建表与幂等迁移（go:embed）
 ├── Makefile           # install / web / build / run / dev / check / docker
 ├── frontend/          # 前端工程（React + TS + Vite）
@@ -74,7 +90,7 @@
 │   │   ├── store/     # Zustand 全局状态
 │   │   ├── styles/    # 页面级布局与卡片样式（品牌视觉部分，CSS 变量）
 │   │   ├── theme/     # MUI 主题：品牌令牌、组件覆盖、弹窗/提示过渡
-│   │   ├── types.ts   # 与 Go models.go 一一对应的类型
+│   │   ├── types.ts   # 与 internal/model 和 internal/state 对应的类型
 │   │   └── views/     # 7 个页面视图
 │   └── vite.config.ts # 构建输出到 ../web/dist，dev 代理 /api → :8080
 ├── web/               # 前端产物（go:embed）
@@ -83,6 +99,18 @@
 ├── Dockerfile         # 多阶段构建（node → golang → alpine）
 └── deploy/            # NAS 部署包：alpine + 预编译二进制，无需 build
 ```
+
+## 后端开发与验证
+
+从根目录运行 `go run .`。路由在 `internal/app/router.go` 注册，受保护接口统一经过 `middleware.RequireAuth`。各模块的 `handler.go` 处理 HTTP，复杂业务和事务放在 `service.go`，可复用的数据库操作放在 `repository.go`。联合录入的场地、同行副本和课程共用 `session` 模块开启的事务。
+
+运行 `go vet ./...` 和 `go test -count=1 ./...` 检查全部包。默认测试无需数据库。以下集成测试分别按环境变量启用。
+
+| 环境变量 | 覆盖范围 |
+| --- | --- |
+| `TENNIS_TEST_DATABASE_URL` | PostgreSQL 测试库 URL。创建独立 schema，验证账号、家庭权限、学时、事务和备份恢复，结束后删除该 schema。 |
+| `TENNIS_READ_PAGES=1` | 通过项目数据库配置只读比对分页与首页汇总，需要已有用户。 |
+| `TENNIS_JOURNAL_LIVE_TEST=1` | 通过进程环境中的数据库配置写入并清理同行同步测试记录，请使用已初始化的开发库。 |
 
 ## 前端开发
 

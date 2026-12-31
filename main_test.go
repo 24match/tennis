@@ -5,12 +5,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"tennis-journal/internal/static"
 )
 
 // 前端是 hash 路由，正常不会命中未知路径；这里验证 SPA 回退不会 404。
 func TestSPAHandlerFallsBackToIndex(t *testing.T) {
 	root := webRoot()
-	h := withStaticHeaders(spaHandler(root))
+	h := static.WithHeaders(static.Handler(root))
 
 	cases := []struct {
 		path       string
@@ -39,7 +41,7 @@ func TestSPAHandlerFallsBackToIndex(t *testing.T) {
 
 // 哈希资源长缓存、入口页不缓存，保证发版后立刻拿到新版本。
 func TestStaticCacheHeaders(t *testing.T) {
-	h := withStaticHeaders(spaHandler(webRoot()))
+	h := static.WithHeaders(static.Handler(webRoot()))
 
 	req := httptest.NewRequest(http.MethodGet, "/assets/index-abc123.js", nil)
 	rec := httptest.NewRecorder()
