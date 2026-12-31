@@ -1,7 +1,7 @@
 import { Icon, type IconName } from '../components/ui/Icon'
 import { useMemo } from 'react'
 import { MonthlyPlay } from '../components/MonthlyPlay'
-import { completedSessions, playStats } from '../utils/play'
+import { playSessions, playStats } from '../utils/play'
 import { MonthlyExpenses } from '../components/MonthlyExpenses'
 import { BarItem } from '../components/ui/BarItem'
 import { EmptyBox } from '../components/ui/EmptyBox'
@@ -12,6 +12,54 @@ import { useCosts, useSkillProgressMap } from '../hooks/useDerived'
 import { useAppStore } from '../store/useAppStore'
 import { fmtDate, fmtHours, lessonTitle, levelLabel, money, num, sortedLessons } from '../utils/format'
 import { Button, Divider } from '@mui/material'
+
+/** 总览快速录入：直接打开对应表单，不必先切到明细页 */
+function QuickAdd() {
+  const openModal = useAppStore((s) => s.openModal)
+  const actions: Array<{
+    icon: IconName
+    label: string
+    hint: string
+    onClick: () => void
+  }> = [
+    {
+      icon: 'book-open', label: '记一堂课', hint: '课程与场地一起记',
+      onClick: () => openModal({ kind: 'lesson' }),
+    },
+    {
+      icon: 'activity', label: '记一次打球', hint: '自主练习 / 场地',
+      onClick: () => openModal({ kind: 'booking' }),
+    },
+    {
+      icon: 'shopping-bag', label: '记装备花费', hint: '球拍、球鞋等',
+      onClick: () => openModal({ kind: 'racket' }),
+    },
+    {
+      icon: 'gift', label: '添加教练学时', hint: '充值与购课',
+      onClick: () => openModal({ kind: 'hours' }),
+    },
+  ]
+
+  return (
+    <Panel icon="plus-circle" title="快速录入" badge={<Tag>QUICK ADD</Tag>}>
+      <div className="quick-add">
+        {actions.map((a) => (
+          <Button
+            key={a.label}
+            variant="outlined"
+            startIcon={<Icon name={a.icon} />}
+            onClick={a.onClick}
+          >
+            <span className="quick-add-text">
+              <b>{a.label}</b>
+              <small>{a.hint}</small>
+            </span>
+          </Button>
+        ))}
+      </div>
+    </Panel>
+  )
+}
 
 /** 家庭合计面板：普通成员看不到别人的明细，只看得到合计数字 */
 function ScopePanel() {
@@ -74,7 +122,7 @@ export function OverviewView() {
   const { bookingCost, hoursCost, equipmentCost, totalSpend, expenses } = useCosts()
   const accountCount = me?.role === 'super' ? hours?.family.length || 0 : hours?.mine.length || 0
 
-  const sessions = completedSessions(bookings)
+  const sessions = playSessions(bookings, lessons)
   const play = playStats(sessions)
   const totalMinutes = useMemo(
     () => lessons.reduce((s, l) => s + num(l.duration), 0),
@@ -171,6 +219,8 @@ export function OverviewView() {
             </div>
           ))}
         </div>
+
+        <QuickAdd />
 
         <ScopePanel />
 

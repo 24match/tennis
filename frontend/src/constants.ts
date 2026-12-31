@@ -34,8 +34,6 @@ export const LESSON_KINDS = [
   '团课',
   '体验课',
   '自主练习',
-  '发球机练习',
-  '对打练习',
   '比赛',
 ]
 
@@ -43,6 +41,13 @@ export const BOOKING_STATUS = [
   { id: 'done', label: '已完成' },
   { id: 'booked', label: '已预约' },
   { id: 'cancelled', label: '已取消' },
+]
+
+/** 场地记录「是否上课」筛选：上课 = 有关联课程，非上课 = 自主练习等独立场地记录 */
+export const COURT_LESSON_FILTERS = [
+  { id: 'all', label: '全部' },
+  { id: 'lesson', label: '上课场地' },
+  { id: 'practice', label: '非上课场地' },
 ]
 
 /** 顶部导航的页签，顺序即导航栏顺序 */

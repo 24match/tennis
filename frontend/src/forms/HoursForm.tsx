@@ -1,5 +1,6 @@
 import { Icon } from '../components/ui/Icon'
 import { useMemo, useState } from 'react'
+import { HintBox } from '../components/ui/HintBox'
 import { Modal } from '../components/ui/Modal'
 import { SubmitButton } from '../components/ui/SubmitButton'
 import { TextArea, TextInput } from '../components/ui/fields'
@@ -161,13 +162,13 @@ export function HoursForm({ id, addRecharge }: { id?: string; addRecharge?: bool
             </Button>
           </div>
           {id && (
-            <p className="hint">若原购买学时已含赠课，请先从购买学时中减去赠送部分，避免重复计算。</p>
+            <HintBox>若原购买学时已含赠课，请先从购买学时中减去赠送部分，避免重复计算。</HintBox>
           )}
           {needsSplit && (
-            <p className="hint">原账户共 {fmtHours(acc.totalHours)} 小时，请为历史充值补填各自的学时，并核对合计。</p>
+            <HintBox>原账户共 {fmtHours(acc.totalHours)} 小时，请为历史充值补填各自的学时，并核对合计。</HintBox>
           )}
           {rows.some((r) => r.legacy && !r.at) && (
-            <p className="hint">历史记录可补填日期。若包含多笔充值，请拆分录入并核对金额和学时。</p>
+            <HintBox>历史记录可补填日期。若包含多笔充值，请拆分录入并核对金额和学时。</HintBox>
           )}
           {rows.map((row, i) => (
             <div key={row.key} className="recharge-row">
@@ -231,10 +232,10 @@ export function HoursForm({ id, addRecharge }: { id?: string; addRecharge?: bool
         />
       </div>
 
-      <p className="hint">
+      <HintBox>
         充值按填写的日期计入总览。当前已消耗{' '}
         <b>{fmtHours(acc.usedHours)}</b> 小时，{remaining < 0 ? '已超出' : '剩余'} <b>{fmtHours(Math.abs(remaining))}</b> 小时。
-      </p>
+      </HintBox>
     </Modal>
   )
 }

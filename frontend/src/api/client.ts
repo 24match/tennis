@@ -1,4 +1,4 @@
-import type { AppData, CoachHour } from '../types'
+import type { AppData, Booking, CoachHour, Lesson } from '../types'
 
 /**
  * 极薄的 API 客户端。
@@ -119,7 +119,36 @@ export const fetchUsers = (familyId: string) =>
     `/users?familyId=${encodeURIComponent(familyId)}`,
   )
 
+/** 超级管理员重置指定用户密码（后端统一重置为 123456） */
+export const resetUserPassword = (userId: string) =>
+  apiFetch<{ ok: boolean; username: string; password: string }>('/users/reset-password', {
+    method: 'POST',
+    body: { userId },
+  })
+
+export interface FamilyUser {
+  id: string
+  username: string
+  displayName: string
+  role: string
+  familyId: string
+  familyName: string
+}
+
+/** 当前家庭的用户列表（普通成员也可读取，供同行下拉选择） */
+export const fetchFamilyUsers = (family?: string) =>
+  apiFetch<FamilyUser[]>('/family-users' + familyQuery(family))
+
 export const saveHours = (payload: Omit<CoachHour, 'createdAt'>, family?: string) => apiFetch('/hours' + familyQuery(family), { method: 'POST', body: payload })
+
+/** 合并录入：同一事务写入场地记录与课程记录（自主练习只传 booking） */
+export const saveSession = (
+  payload: { booking?: Booking | null; lesson?: Lesson | null; deleteLessonId?: string; partnerUserId?: string },
+  family?: string,
+) => apiFetch<{ ok: boolean; bookingId?: string; lessonId?: string }>(
+  '/sessions' + familyQuery(family),
+  { method: 'POST', body: payload },
+)
 
 export const deleteHours = (id: string) =>
   apiFetch(`/hours?id=${encodeURIComponent(id)}`, { method: 'DELETE' })

@@ -174,18 +174,14 @@ func superNeedsFamily(sc scope) bool {
 	return sc.me != nil && sc.me.Role == "super" && sc.family == ""
 }
 
-// 校验扣减账户与课程同属一个家庭，锁定账户直到课程和动作一起写完。
-func saveLesson(ctx context.Context, db *sql.DB, l *Lesson) (int, error) {
+// saveLessonTx 在已开启的事务里校验扣减账户并写入课程与动作打分，
+// 锁定账户直到课程和动作一起写完。
+func saveLessonTx(ctx context.Context, tx *sql.Tx, l *Lesson) (int, error) {
 	if l.Duration < 0 {
 		return http.StatusBadRequest, fmt.Errorf("课程时长不能为负数")
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return http.StatusInternalServerError, err
-	}
-	defer tx.Rollback()
 	if l.HoursAccountID != "" {
-		err = tx.QueryRowContext(ctx, `SELECT c.coach FROM coach_hours c JOIN users u ON u.id=c.user_id
+		err := tx.QueryRowContext(ctx, `SELECT c.coach FROM coach_hours c JOIN users u ON u.id=c.user_id
 			WHERE c.id=$1 AND c.family_id=$2 AND $2<>'' AND (u.family_id=$2 OR u.role='super') FOR SHARE OF c`,
 			l.HoursAccountID, l.FamilyID).Scan(&l.Coach)
 		if err == sql.ErrNoRows {
@@ -200,13 +196,277 @@ func saveLesson(ctx context.Context, db *sql.DB, l *Lesson) (int, error) {
 			return http.StatusInternalServerError, err
 		}
 	}
-	if err = upsertLesson(ctx, tx, *l); err != nil {
+	if err := upsertLesson(ctx, tx, *l); err != nil {
 		return http.StatusInternalServerError, err
+	}
+	return http.StatusOK, nil
+}
+
+// 校验扣减账户与课程同属一个家庭，锁定账户直到课程和动作一起写完。
+func saveLesson(ctx context.Context, db *sql.DB, l *Lesson) (int, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	defer tx.Rollback()
+	if status, err := saveLessonTx(ctx, tx, l); err != nil {
+		return status, err
 	}
 	if err := tx.Commit(); err != nil {
 		return http.StatusInternalServerError, err
 	}
 	return http.StatusOK, nil
+}
+
+// sessionInput 是合并录入弹窗的一次提交内容：
+//   - booking 为空时不写场地记录；
+//   - lesson 为空且 deleteLessonId 为空时只写场地记录（自主练习）；
+//   - deleteLessonId 用于把原课程记录转换为场地记录（课程改自主练习）。
+type sessionInput struct {
+	Booking        *Booking `json:"booking"`
+	Lesson         *Lesson  `json:"lesson"`
+	DeleteLessonID string   `json:"deleteLessonId,omitempty"`
+	// PartnerUserID 是下拉选中的同家庭同行成员 id；非空时同步场地记录到该成员名下
+	PartnerUserID string `json:"partnerUserId,omitempty"`
+}
+
+// syncPartnerBooking 把场地记录同步到所选同家庭同行家人的名下，
+// 并维护同步副本：同行变更时删除旧副本，原记录删除时由 itemHandler 级联清除。
+func syncPartnerBooking(ctx context.Context, tx *sql.Tx, sc scope, b Booking, partnerUserID string) (int, error) {
+	// 同步副本本身不再触发新的同步，避免链式复制
+	if b.SyncedFrom != "" {
+		return http.StatusOK, nil
+	}
+
+	rows, err := tx.QueryContext(ctx, `SELECT id, user_id FROM bookings WHERE synced_from=$1`, b.ID)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	existing := map[string]string{}
+	for rows.Next() {
+		var id, uid string
+		if err := rows.Scan(&id, &uid); err != nil {
+			rows.Close()
+			return http.StatusInternalServerError, err
+		}
+		existing[uid] = id
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return http.StatusInternalServerError, err
+	}
+
+	if partnerUserID == "" {
+		for _, id := range existing {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM bookings WHERE id=$1`, id); err != nil {
+				return http.StatusInternalServerError, err
+			}
+		}
+		return http.StatusOK, nil
+	}
+
+	var fam sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT family_id FROM users WHERE id=$1`, partnerUserID).
+		Scan(&fam); err == sql.ErrNoRows {
+		return http.StatusBadRequest, fmt.Errorf("所选同行家人不存在")
+	} else if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if fam.String == "" || fam.String != b.FamilyID {
+		return http.StatusForbidden, fmt.Errorf("只能把场地同步给同一家庭的成员")
+	}
+	if partnerUserID == b.UserID || partnerUserID == sc.me.ID {
+		return http.StatusBadRequest, fmt.Errorf("不能把场地同步给自己")
+	}
+
+	for uid, id := range existing {
+		if uid != partnerUserID {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM bookings WHERE id=$1`, id); err != nil {
+				return http.StatusInternalServerError, err
+			}
+		}
+	}
+
+	copyRec := b
+	copyRec.ID = newID() + "-s"
+	if id, ok := existing[partnerUserID]; ok {
+		copyRec.ID = id
+	}
+	copyRec.UserID = partnerUserID
+	copyRec.FamilyID = b.FamilyID
+	copyRec.SyncedFrom = b.ID
+	copyRec.PartnerUserID = ""
+	// 从家人视角看，同行对象是本次记录人
+	copyRec.Partners = strings.TrimSpace(sc.me.DisplayName)
+	if copyRec.Partners == "" {
+		copyRec.Partners = sc.me.Username
+	}
+	if err := upsertBooking(ctx, tx, copyRec); err != nil {
+		return http.StatusInternalServerError, err
+	}
+	return http.StatusOK, nil
+}
+
+// sessionHandler 合并录入课程与场地：在同一事务里写入场地记录（bookings）
+// 与课程记录（lessons），课程会自动关联本次场地；任何一步失败整体回滚。
+//
+//	POST /api/sessions  { booking, lesson?, deleteLessonId? }
+func sessionHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeErr(w, http.StatusMethodNotAllowed, fmt.Errorf("不支持 %s", r.Method))
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		sc := scopeOf(r)
+
+		var in sessionInput
+		if !decodeJSON(w, r, &in) {
+			return
+		}
+		if in.Booking == nil && in.Lesson == nil && in.DeleteLessonID == "" {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("缺少要保存的记录"))
+			return
+		}
+		// 新建记录前超管必须先选定家庭；仅编辑或转换已有记录不在这个限制内。
+		creating := (in.Booking != nil && in.Booking.ID == "") || (in.Lesson != nil && in.Lesson.ID == "")
+		if creating && superNeedsFamily(sc) {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("请先在上方选择一个家庭，再添加记录"))
+			return
+		}
+
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		defer tx.Rollback()
+
+		bookingID := ""
+		if in.Booking != nil {
+			b := *in.Booking
+			if b.ID == "" {
+				b.ID = newID()
+				b.FamilyID, b.UserID = "", ""
+				tagOwner(sc, &b.FamilyID, &b.UserID)
+			} else {
+				fam, uid, found, err := recordOwner(ctx, db, "bookings", b.ID)
+				if err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				if !found {
+					writeErr(w, http.StatusNotFound, fmt.Errorf("场地记录不存在"))
+					return
+				}
+				if !canModify(sc, fam, uid) {
+					writeErr(w, http.StatusForbidden, fmt.Errorf("只能修改自己的记录"))
+					return
+				}
+				b.FamilyID, b.UserID = fam, uid
+				if err := tx.QueryRowContext(ctx, `SELECT synced_from FROM bookings WHERE id=$1`, b.ID).Scan(&b.SyncedFrom); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+			}
+			if b.CreatedAt == "" {
+				b.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+			}
+			if b.Status == "" {
+				b.Status = "done"
+			}
+			if strings.TrimSpace(b.Name) == "" {
+				writeErr(w, http.StatusBadRequest, fmt.Errorf("请填写场地名称"))
+				return
+			}
+			// 原始记录记住选中的同行家人；同步副本不记录，避免链式共享
+			if b.SyncedFrom == "" {
+				b.PartnerUserID = in.PartnerUserID
+			} else {
+				b.PartnerUserID = ""
+			}
+			if err := upsertBooking(ctx, tx, b); err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			if status, err := syncPartnerBooking(ctx, tx, sc, b, in.PartnerUserID); err != nil {
+				writeErr(w, status, err)
+				return
+			}
+			bookingID = b.ID
+		}
+
+		lessonID := ""
+		if in.Lesson != nil {
+			l := *in.Lesson
+			if l.ID == "" {
+				l.ID = newID()
+				l.FamilyID, l.UserID = "", ""
+				tagOwner(sc, &l.FamilyID, &l.UserID)
+				if l.CreatedAt == "" {
+					l.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+				}
+				if l.Skills == nil {
+					l.Skills = []LessonSkill{}
+				}
+			} else {
+				fam, uid, found, err := recordOwner(ctx, db, "lessons", l.ID)
+				if err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				if !found {
+					writeErr(w, http.StatusNotFound, fmt.Errorf("课程不存在"))
+					return
+				}
+				if !canModify(sc, fam, uid) {
+					writeErr(w, http.StatusForbidden, fmt.Errorf("只能修改自己的记录"))
+					return
+				}
+				l.FamilyID, l.UserID = fam, uid
+			}
+			l.Cost = 0
+			if bookingID != "" {
+				l.BookingID = bookingID
+			}
+			if status, err := saveLessonTx(ctx, tx, &l); err != nil {
+				writeErr(w, status, err)
+				return
+			}
+			lessonID = l.ID
+		} else if in.DeleteLessonID != "" {
+			fam, uid, found, err := recordOwner(ctx, db, "lessons", in.DeleteLessonID)
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			if !found {
+				writeErr(w, http.StatusNotFound, fmt.Errorf("课程不存在"))
+				return
+			}
+			if !canModify(sc, fam, uid) {
+				writeErr(w, http.StatusForbidden, fmt.Errorf("只能删除自己的记录"))
+				return
+			}
+			if _, err := tx.ExecContext(ctx,
+				`DELETE FROM lessons WHERE id=$1 AND family_id=$2 AND user_id=$3`,
+				in.DeleteLessonID, fam, uid); err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+		}
+
+		if err := tx.Commit(); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"ok":        true,
+			"bookingId": bookingID,
+			"lessonId":  lessonID,
+		})
+	}
 }
 
 // collectionHandler 处理 /api/{resource} 的列表与新增。
@@ -412,6 +672,14 @@ func itemHandler(db *sql.DB, resource string) http.HandlerFunc {
 				v.ID = id
 				v.FamilyID, v.UserID = fam, uid
 				tagOwner(sc, &v.FamilyID, &v.UserID)
+				// 同步与同行标记以库里为准，防止编辑时丢失共享关联
+				if v.SyncedFrom == "" {
+					_ = db.QueryRowContext(ctx,
+						`SELECT synced_from, partner_user_id FROM bookings WHERE id=$1`, id).
+						Scan(&v.SyncedFrom, &v.PartnerUserID)
+				} else {
+					v.PartnerUserID = ""
+				}
 				if err := upsertBooking(ctx, db, v); err != nil {
 					writeErr(w, http.StatusInternalServerError, err)
 					return
@@ -479,9 +747,31 @@ func itemHandler(db *sql.DB, resource string) http.HandlerFunc {
 				writeErr(w, http.StatusForbidden, fmt.Errorf("只能删除自己的记录"))
 				return
 			}
-			if _, err := db.ExecContext(ctx, `DELETE FROM `+resource+` WHERE id=$1`, id); err != nil {
-				writeErr(w, http.StatusInternalServerError, err)
-				return
+			if resource == "bookings" {
+				tx, err := db.BeginTx(ctx, nil)
+				if err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				defer tx.Rollback()
+				if _, err := tx.ExecContext(ctx, `DELETE FROM bookings WHERE id=$1`, id); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				// 原场地删除时，一并清掉同步给家人的副本
+				if _, err := tx.ExecContext(ctx, `DELETE FROM bookings WHERE synced_from=$1`, id); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+				if err := tx.Commit(); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
+			} else {
+				if _, err := db.ExecContext(ctx, `DELETE FROM `+resource+` WHERE id=$1`, id); err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
 			}
 			writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "deleted": id})
 

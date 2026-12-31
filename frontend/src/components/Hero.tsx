@@ -1,5 +1,5 @@
 import { useAppStore } from '../store/useAppStore'
-import { completedSessions, dailyPlay, playPeriod } from '../utils/play'
+import { playSessions, dailyPlay, playPeriod } from '../utils/play'
 import { fmtHours, todayStr } from '../utils/format'
 import { CourtCrest } from './ui/CourtCrest'
 
@@ -7,9 +7,10 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 
 function PlayWeek() {
   const bookings = useAppStore((s) => s.data.bookings)
+  const lessons = useAppStore((s) => s.data.lessons)
   const today = todayStr()
   const { start, end } = playPeriod(today, 'week')
-  const days = dailyPlay(completedSessions(bookings, today), start, end)
+  const days = dailyPlay(playSessions(bookings, lessons, today), start, end)
   const played = days.filter((day) => day.count > 0)
   const minutes = played.reduce((sum, day) => sum + day.minutes, 0)
 

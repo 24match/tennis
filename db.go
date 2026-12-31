@@ -199,18 +199,20 @@ func upsertBooking(ctx context.Context, q execer, b Booking) error {
 	_, err := q.ExecContext(ctx, `
 		INSERT INTO bookings (id, play_date, name, court_type, surface, city, address,
 		                      map_url, time_slot, duration_min, cost, status, partners, notes,
-		                      created_at, family_id, user_id)
-		VALUES ($1,$2::date,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::timestamptz,$16,$17)
+		                      created_at, family_id, user_id, synced_from, partner_user_id)
+		VALUES ($1,$2::date,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::timestamptz,$16,$17,$18,$19)
 		ON CONFLICT (id) DO UPDATE SET
 			play_date=EXCLUDED.play_date, name=EXCLUDED.name, court_type=EXCLUDED.court_type,
 			surface=EXCLUDED.surface, city=EXCLUDED.city, address=EXCLUDED.address,
 			map_url=EXCLUDED.map_url, time_slot=EXCLUDED.time_slot,
 			duration_min=EXCLUDED.duration_min, cost=EXCLUDED.cost, status=EXCLUDED.status,
 			partners=EXCLUDED.partners, notes=EXCLUDED.notes,
-			family_id=EXCLUDED.family_id, user_id=EXCLUDED.user_id, updated_at=now()`,
+			family_id=EXCLUDED.family_id, user_id=EXCLUDED.user_id,
+			synced_from=EXCLUDED.synced_from, partner_user_id=EXCLUDED.partner_user_id,
+			updated_at=now()`,
 		b.ID, dateOrToday(b.Date), b.Name, b.Type, b.Surface, b.City, b.Address,
 		b.MapURL, b.TimeSlot, b.Duration, b.Cost, b.Status, b.Partners, b.Notes,
-		tsOrNow(b.CreatedAt), b.FamilyID, b.UserID)
+		tsOrNow(b.CreatedAt), b.FamilyID, b.UserID, b.SyncedFrom, b.PartnerUserID)
 	return err
 }
 
@@ -602,7 +604,7 @@ func readStateFor(ctx context.Context, db *sql.DB, sc scope) (State, error) {
 	rows, err = db.QueryContext(ctx, `SELECT id,
 		to_char(play_date,'YYYY-MM-DD'), name, court_type, surface, city, address, map_url,
 		time_slot, duration_min, cost::float8, status, partners, notes,
-		to_char(created_at,'YYYY-MM-DD"T"HH24:MI:SS"Z"'), family_id, user_id
+		to_char(created_at,'YYYY-MM-DD"T"HH24:MI:SS"Z"'), family_id, user_id, synced_from, partner_user_id
 		FROM bookings ORDER BY play_date DESC, created_at DESC`)
 	if err != nil {
 		return st, err
@@ -611,11 +613,12 @@ func readStateFor(ctx context.Context, db *sql.DB, sc scope) (State, error) {
 		var b Booking
 		if err := rows.Scan(&b.ID, &b.Date, &b.Name, &b.Type, &b.Surface, &b.City, &b.Address,
 			&b.MapURL, &b.TimeSlot, &b.Duration, &b.Cost, &b.Status, &b.Partners, &b.Notes,
-			&b.CreatedAt, &b.FamilyID, &b.UserID); err != nil {
+			&b.CreatedAt, &b.FamilyID, &b.UserID, &b.SyncedFrom, &b.PartnerUserID); err != nil {
 			rows.Close()
 			return st, err
 		}
-		if b.Status != "cancelled" && sc.familyMatches(b.FamilyID) {
+		// 同步副本只计入家人自己的明细与个人统计；家庭合计由原始场地记录统计一次
+		if b.Status != "cancelled" && b.SyncedFrom == "" && sc.familyMatches(b.FamilyID) {
 			famTotals.Bookings++
 			famTotals.BookingCost += b.Cost
 		}

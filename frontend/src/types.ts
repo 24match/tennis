@@ -129,6 +129,10 @@ export interface Booking {
   familyId?: string
   userId?: string
   owner?: string
+  /** 由同家庭同行家人同步过来的副本，指向原始场地 id */
+  syncedFrom?: string
+  /** 原始记录下拉选中的同家庭同行成员 id */
+  partnerUserId?: string
 }
 
 export interface Racket {
@@ -167,6 +171,8 @@ export interface Filters {
   skill: string
   court: string
   courtType: string
+  /** 场地记录是否关联课程：all | lesson | practice */
+  courtLesson: string
   racket: string
 }
 
@@ -181,6 +187,16 @@ export type ModalKind =
   | 'member'
   | 'password'
   | 'members'
+
+/** 合并录入弹窗的一次提交：课程类型同时写场地与课程，自主练习只写场地 */
+export interface SessionPayload {
+  booking?: Booking | null
+  lesson?: Lesson | null
+  /** 把原课程记录转换成场地记录时，需要删除的课程 id */
+  deleteLessonId?: string
+  /** 下拉选中的同家庭同行成员 id，非空时后端同步场地记录给该成员 */
+  partnerUserId?: string
+}
 
 export interface ModalState {
   kind: ModalKind

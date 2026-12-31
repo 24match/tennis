@@ -17,7 +17,7 @@ import (
 )
 
 // appVersion 是应用版本号。每次发布只需改这一处：health 接口与页面页脚都会同步显示。
-const appVersion = "v2026.12.30.2"
+const appVersion = "v2026.12.30.3"
 
 //go:embed schema.sql
 var schemaSQL string
@@ -25,6 +25,7 @@ var schemaSQL string
 // 前端资源整个 web 目录都打进二进制：
 //   - web/dist 是 React（Vite）构建产物，优先使用；
 //   - web/index.html 等是迁移前的原生页面，作为尚未执行前端构建时的兜底。
+//
 //go:embed web
 var webFS embed.FS
 
@@ -112,7 +113,8 @@ func webRoot() fs.FS {
 	return legacy
 }
 
-func dsnSummary() string {	u, err := url.Parse(dsn())
+func dsnSummary() string {
+	u, err := url.Parse(dsn())
 	if err != nil {
 		return "(连接串格式有误)"
 	}
@@ -220,7 +222,10 @@ func main() {
 	// 以下接口都需要登录
 	mux.HandleFunc("/api/families", requireAuth(db, familiesHandler(db)))
 	mux.HandleFunc("/api/users", requireAuth(db, usersHandler(db)))
+	mux.HandleFunc("/api/users/reset-password", requireAuth(db, resetUserPasswordHandler(db)))
+	mux.HandleFunc("/api/family-users", requireAuth(db, familyUsersHandler(db)))
 	mux.HandleFunc("/api/hours", requireAuth(db, hoursHandler(db)))
+	mux.HandleFunc("/api/sessions", requireAuth(db, sessionHandler(db)))
 	mux.HandleFunc("/api/state", requireAuth(db, stateHandler(db)))
 	for _, res := range []string{"lessons", "bookings", "rackets", "skills"} {
 		r := res

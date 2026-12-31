@@ -250,6 +250,7 @@ h1{
 .court-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--type-color,var(--grass))}
 .court-title{font-family:var(--serif);font-size:17px;color:var(--grass-deep);font-weight:600;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .court-meta{font-size:11.5px;color:var(--ink-soft);margin-top:7px;display:flex;gap:16px;flex-wrap:wrap}
+.court-wd{color:var(--gold);margin-left:5px}
 .court-addr{font-size:11.5px;color:var(--ink-soft);margin-top:8px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .court-addr .pin{color:var(--gold);font-size:13px}
 .map-link{color:var(--grass);text-decoration:none;border-bottom:1px dotted var(--grass);font-size:11px}
@@ -307,13 +308,24 @@ h1{
 .footer-inner{display:flex;justify-content:space-between;gap:12px;font-family:var(--serif);font-size:10.5px;letter-spacing:.14em;color:#8a8b76;flex-wrap:wrap}
 .footer-ver{color:var(--gold);letter-spacing:.08em;margin-left:2px}
 
+/* ---------- 总览快速录入 ---------- */
+.quick-add{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.quick-add .MuiButton-root{justify-content:flex-start;padding:11px 14px;text-align:left;transition:background-color .15s ease,color .15s ease,border-color .15s ease}
+.quick-add .MuiButton-root:hover,
+.quick-add .MuiButton-root:active,
+.quick-add .MuiButton-root:focus-visible{background-color:var(--grass-deep);border-color:var(--grass-deep);color:#fffaf0}
+.quick-add .MuiButton-startIcon{margin-left:0;margin-right:6px}
+.quick-add-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.quick-add-text b{font-weight:600;font-size:12.5px}
+.quick-add-text small{font-size:10.5px;opacity:.78;letter-spacing:.02em}
+
 /* ---------- Responsive ---------- */
 @media (max-width:900px){
   .hero-inner{flex-wrap:wrap;gap:16px;padding-top:26px;padding-bottom:30px}
   .crest{width:62px;height:62px;flex-basis:62px}
   h1{font-size:34px}
   .hero-week{width:100%;padding:0}
-  .stat-grid,.court-summary{grid-template-columns:repeat(2,1fr)}
+  .stat-grid,.court-summary,.quick-add{grid-template-columns:repeat(2,1fr)}
   .two-col,.data-grid,.skill-grid{grid-template-columns:1fr}
   .section-head{flex-direction:column;align-items:flex-start}
   .toolbar-count{margin-left:0}
@@ -335,6 +347,7 @@ h1{
   .stat-grid{gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
   .stat-card{padding:14px 12px}
   .stat-card .val{font-size:clamp(19px,5.7vw,26px);overflow-wrap:anywhere}
+  .quick-add{grid-template-columns:1fr}
 }
 
 @media print{
@@ -439,6 +452,7 @@ h1{
 }
 .member-row code{font-size:11px;color:var(--ink-soft);margin-left:6px}
 .member-role{font-size:10.5px;color:var(--ink-soft);letter-spacing:.06em}
+.member-ops{display:flex;align-items:center;gap:10px;flex-shrink:0}
 
 /* ---------- 学时账户 ---------- */
 .hours-card{

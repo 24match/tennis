@@ -19,10 +19,11 @@ import (
 /* ================= 密码哈希（PBKDF2-HMAC-SHA256，仅用标准库） ================= */
 
 const (
-	pbkdf2Iter    = 120000
-	pbkdf2KeyLen  = 32
-	sessionCookie = "tj_session"
-	sessionTTL    = 30 * 24 * time.Hour
+	pbkdf2Iter           = 120000
+	pbkdf2KeyLen         = 32
+	sessionCookie        = "tj_session"
+	sessionTTL           = 30 * 24 * time.Hour
+	defaultResetPassword = "123456"
 )
 
 func pbkdf2Key(password, salt []byte, iter, keyLen int) []byte {
@@ -622,5 +623,119 @@ func usersHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 		writeErr(w, http.StatusMethodNotAllowed, fmt.Errorf("不支持 %s", r.Method))
+	}
+}
+
+// resetUserPasswordHandler 超级管理员把指定用户的密码重置为固定默认值，并让该账号现有会话失效。
+func resetUserPasswordHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		u := currentUser(r)
+		if u == nil || u.Role != "super" {
+			writeErr(w, http.StatusForbidden, fmt.Errorf("只有超级管理员可以重置密码"))
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeErr(w, http.StatusMethodNotAllowed, fmt.Errorf("不支持 %s", r.Method))
+			return
+		}
+		var in struct {
+			UserID string `json:"userId"`
+		}
+		if !decodeJSON(w, r, &in) {
+			return
+		}
+		in.UserID = strings.TrimSpace(in.UserID)
+		if in.UserID == "" {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("缺少用户 id"))
+			return
+		}
+		if in.UserID == u.ID {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("不能重置当前登录账号的密码，请使用修改密码"))
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+
+		var username string
+		if err := db.QueryRowContext(ctx, `SELECT username FROM users WHERE id=$1`, in.UserID).Scan(&username); err != nil {
+			if err == sql.ErrNoRows {
+				writeErr(w, http.StatusNotFound, fmt.Errorf("用户不存在"))
+				return
+			}
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		hash, err := hashPassword(defaultResetPassword)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		defer tx.Rollback()
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET pass_hash=$1 WHERE id=$2`, hash, in.UserID); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		// 重置后旧密码和该账号已登录的设备一起失效
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=$1`, in.UserID); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		if err := tx.Commit(); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"ok": true, "username": username, "password": defaultResetPassword,
+		})
+	}
+}
+
+// familyUsersHandler 返回当前家庭的用户列表（只读），供「同行 / 约球对象」下拉选择。
+// 普通成员只能看到自己所在家庭的成员；超级管理员需先选定家庭，未选时返回空列表。
+func familyUsersHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		u := currentUser(r)
+		if u == nil {
+			writeErr(w, http.StatusUnauthorized, fmt.Errorf("请先登录"))
+			return
+		}
+		if r.Method != http.MethodGet {
+			writeErr(w, http.StatusMethodNotAllowed, fmt.Errorf("不支持 %s", r.Method))
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		sc := scopeOf(r)
+		if sc.family == "" {
+			writeJSON(w, http.StatusOK, []User{})
+			return
+		}
+		rows, err := db.QueryContext(ctx, `
+			SELECT u.id, u.username, u.display_name, u.role, u.family_id, COALESCE(f.name,''), u.total_hours
+			FROM users u LEFT JOIN families f ON f.id=u.family_id
+			WHERE u.family_id=$1 AND u.role='member'
+			ORDER BY u.created_at`, sc.family)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		defer rows.Close()
+		out := []User{}
+		for rows.Next() {
+			var x User
+			var famID sql.NullString
+			if err := rows.Scan(&x.ID, &x.Username, &x.DisplayName, &x.Role, &famID, &x.FamilyName, &x.TotalHours); err != nil {
+				writeErr(w, http.StatusInternalServerError, err)
+				return
+			}
+			x.FamilyID = famID.String
+			out = append(out, x)
+		}
+		writeJSON(w, http.StatusOK, out)
 	}
 }

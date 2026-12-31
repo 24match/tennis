@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { HintBox } from '../components/ui/HintBox'
 import { Modal } from '../components/ui/Modal'
 import { SubmitButton } from '../components/ui/SubmitButton'
 import { SelectInput, TextArea, TextInput } from '../components/ui/fields'
@@ -100,9 +101,9 @@ export function SkillForm({ id }: { id?: string }) {
           placeholder="这个大类下重点练什么、教练强调的要点…"
         />
       </div>
-      <p className="hint">
+      <HintBox>
         课程里只选大类，具体技术点可以写在大类备注或课堂笔记里。已记录的大类名称以快照保存，改名不会丢历史。
-      </p>
+      </HintBox>
     </Modal>
   )
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HintBox } from '../components/ui/HintBox'
 import { Modal } from '../components/ui/Modal'
 import { SubmitButton } from '../components/ui/SubmitButton'
 import { TextInput } from '../components/ui/fields'
@@ -42,7 +43,7 @@ export function FamilyForm() {
           placeholder="如：李家 / 王家"
         />
       </div>
-      <p className="hint">家庭是最高一层：一个家庭下可以有多个成员，家庭合计会统计全家花费。</p>
+      <HintBox>家庭是最高一层：一个家庭下可以有多个成员，家庭合计会统计全家花费。</HintBox>
     </Modal>
   )
 }

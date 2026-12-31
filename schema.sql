@@ -152,6 +152,10 @@ ALTER TABLE lessons  ADD COLUMN IF NOT EXISTS family_id TEXT NOT NULL DEFAULT ''
 ALTER TABLE lessons  ADD COLUMN IF NOT EXISTS user_id   TEXT NOT NULL DEFAULT '';
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS family_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS user_id   TEXT NOT NULL DEFAULT '';
+-- 同行家人共享同步产生的场地副本：指向原始场地记录，避免家庭合计重复统计
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS synced_from TEXT NOT NULL DEFAULT '';
+-- 原始场地记录上记住下拉选中的同家庭同行成员，编辑时保持同步关系
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS partner_user_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE rackets  ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT '网球拍';
 ALTER TABLE rackets  ADD COLUMN IF NOT EXISTS family_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE rackets  ADD COLUMN IF NOT EXISTS user_id   TEXT NOT NULL DEFAULT '';
@@ -160,6 +164,7 @@ CREATE INDEX IF NOT EXISTS idx_lessons_family  ON lessons (family_id);
 CREATE INDEX IF NOT EXISTS idx_lessons_user    ON lessons (user_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_family ON bookings (family_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_user   ON bookings (user_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_synced_from ON bookings (synced_from);
 CREATE INDEX IF NOT EXISTS idx_rackets_family  ON rackets (family_id);
 CREATE INDEX IF NOT EXISTS idx_rackets_user    ON rackets (user_id);
 CREATE INDEX IF NOT EXISTS idx_users_family    ON users (family_id);

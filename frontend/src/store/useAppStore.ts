@@ -4,12 +4,11 @@ import { setUnauthorizedHandler } from '../api/client'
 import type {
   AppData,
   CoachHour,
-  Booking,
   CoachHourAccount,
   Filters,
-  Lesson,
   ModalState,
   Racket,
+  SessionPayload,
   Skill,
   User,
 } from '../types'
@@ -110,8 +109,8 @@ interface AppState {
 
   /* ---------- 业务写入 ---------- */
   commit: (task: () => Promise<unknown>, okMsg?: string) => Promise<boolean>
-  saveLesson: (rec: Lesson, id?: string) => Promise<boolean>
-  saveBooking: (rec: Booking, id?: string) => Promise<boolean>
+  /** 合并录入课程 / 场地：一次提交写入两张表（自主练习只写场地） */
+  saveSession: (payload: SessionPayload) => Promise<boolean>
   saveRacket: (rec: Racket, id?: string) => Promise<boolean>
   saveSkill: (rec: Skill, id?: string) => Promise<boolean>
   removeRecord: (resource: string, id: string, okMsg?: string) => Promise<boolean>
@@ -126,6 +125,7 @@ interface AppState {
   }) => Promise<boolean>
   removeFamily: (id: string) => Promise<boolean>
   updatePassword: (oldPassword: string, newPassword: string) => Promise<boolean>
+  resetMemberPassword: (userId: string) => Promise<boolean>
 
   /* ---------- 备份 ---------- */
   exportJSON: () => void
@@ -146,7 +146,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   authMode: null,
   initializing: true,
   familyView: '',
-  filters: { lesson: '', skill: '', court: '', courtType: 'all', racket: '' },
+  filters: { lesson: '', skill: '', court: '', courtType: 'all', courtLesson: 'all', racket: '' },
   modal: null,
   toast: null,
   submitting: false,
@@ -288,20 +288,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  saveLesson: async (rec, id) => {
-    const ok = await get().commit(
-      () => api.writeRecord('lessons', rec, id, get().familyView),
-      id ? '课程记录已更新' : '这堂课已保存',
-    )
-    if (ok) get().closeModal()
-    return ok
-  },
-
-  saveBooking: async (rec, id) => {
-    const ok = await get().commit(
-      () => api.writeRecord('bookings', { ...rec, id: id || rec.id || uid() }, id),
-      id ? '场地记录已更新' : '场地记录已保存',
-    )
+  saveSession: async (payload) => {
+    const msg = payload.lesson
+      ? (payload.lesson.id ? '记录已更新' : '这堂课已保存')
+      : (payload.deleteLessonId ? '已转为场地记录' : '场地记录已保存')
+    const ok = await get().commit(() => api.saveSession(payload, get().familyView), msg)
     if (ok) get().closeModal()
     return ok
   },
@@ -357,6 +348,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       '密码已更新',
     )
     if (ok) get().closeModal()
+    return ok
+  },
+
+  resetMemberPassword: async (userId) => {
+    let newPassword = ''
+    const ok = await get().commit(async () => {
+      const res = await api.resetUserPassword(userId)
+      newPassword = res.password
+    })
+    if (ok) get().showToast(`密码已重置为 ${newPassword}`)
     return ok
   },
 

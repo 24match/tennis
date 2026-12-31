@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HintBox } from '../components/ui/HintBox'
 import { Modal } from '../components/ui/Modal'
 import { SubmitButton } from '../components/ui/SubmitButton'
 import { SelectInput, TextArea, TextInput } from '../components/ui/fields'
@@ -123,7 +124,7 @@ export function RacketForm({ id }: { id?: string }) {
           placeholder="尺码、颜色、使用感受…"
         />
       </div>
-      <p className="hint">这笔花费会按购买日期计入总览。</p>
+      <HintBox>这笔花费会按购买日期计入总览。</HintBox>
     </Modal>
   )
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HintBox } from '../components/ui/HintBox'
 import { Modal } from '../components/ui/Modal'
 import { SubmitButton } from '../components/ui/SubmitButton'
 import { SelectInput, TextInput } from '../components/ui/fields'
@@ -75,7 +76,7 @@ export function MemberForm({ familyId }: { familyId?: string }) {
           placeholder="至少 6 位"
         />
       </div>
-      <p className="hint">成员登录后只能看到自己的记录；家庭合计仍会把该成员的消费算进去。</p>
+      <HintBox>成员登录后只能看到自己的记录；家庭合计仍会把该成员的消费算进去。</HintBox>
     </Modal>
   )
 }

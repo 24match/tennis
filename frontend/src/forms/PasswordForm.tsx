@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HintBox } from '../components/ui/HintBox'
 import { Modal } from '../components/ui/Modal'
 import { SubmitButton } from '../components/ui/SubmitButton'
 import { TextInput } from '../components/ui/fields'
@@ -53,7 +54,7 @@ export function PasswordForm() {
           placeholder="至少 6 位"
         />
       </div>
-      <p className="hint">改完密码后，其他设备上的登录会失效，当前页面不受影响。</p>
+      <HintBox>改完密码后，其他设备上的登录会失效，当前页面不受影响。</HintBox>
     </Modal>
   )
 }

@@ -4,9 +4,9 @@ import { SectionHead } from '../components/SectionHead'
 import { SearchInput, Toolbar } from '../components/Toolbar'
 import { EmptyBox } from '../components/ui/EmptyBox'
 import { Tag } from '../components/ui/Tag'
-import { COURT_TYPES } from '../constants'
+import { COURT_LESSON_FILTERS, COURT_TYPES } from '../constants'
 import { useAppStore } from '../store/useAppStore'
-import { fmtDate, fmtHours, money, num, safeUrl, sortedBookings, statusLabel, sumCost, typeOf } from '../utils/format'
+import { dateParts, fmtDate, fmtHours, money, num, safeUrl, sortedBookings, statusLabel, sumCost, typeOf } from '../utils/format'
 import { Button, IconButton, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material'
 import { askConfirm } from '../store/useConfirmStore'
 
@@ -20,38 +20,59 @@ export function CourtsView() {
 
   const q = filters.court.trim().toLowerCase()
 
+  /** 家人共享副本与原始场地同时可见时只展示原始场地，避免重复卡片 */
+  const visibleBookings = useMemo(() => {
+    const ids = new Set(bookings.map((b) => b.id))
+    return bookings.filter((b) => !b.syncedFrom || !ids.has(b.syncedFrom))
+  }, [bookings])
+
   /** 各场地类型的次数与花费 */
   const typeStats = useMemo(
     () =>
       COURT_TYPES.map((t) => ({
         t,
-        n: bookings.filter((b) => b.type === t.id).length,
+        n: visibleBookings.filter((b) => b.type === t.id).length,
         spend: sumCost(
-          bookings.filter((b) => b.type === t.id && b.status !== 'cancelled').map((b) => b.cost),
+          visibleBookings.filter((b) => b.type === t.id && b.status !== 'cancelled').map((b) => b.cost),
         ),
       })),
-    [bookings],
+    [visibleBookings],
   )
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: bookings.length }
+    const c: Record<string, number> = { all: visibleBookings.length }
     COURT_TYPES.forEach((t) => {
-      c[t.id] = bookings.filter((b) => b.type === t.id).length
+      c[t.id] = visibleBookings.filter((b) => b.type === t.id).length
     })
     return c
-  }, [bookings])
+  }, [visibleBookings])
+
+  /** 已关联课程的场地 id：用于「是否上课」筛选与卡片标记 */
+  const lessonBookingIds = useMemo(
+    () => new Set(lessons.map((l) => l.bookingId).filter(Boolean)),
+    [lessons],
+  )
+
+  /** 全部 / 上课场地 / 非上课场地 的条数 */
+  const lessonCounts = useMemo(() => {
+    const classN = visibleBookings.filter((b) => lessonBookingIds.has(b.id)).length
+    const c: Record<string, number> = { all: visibleBookings.length, lesson: classN, practice: visibleBookings.length - classN }
+    return c
+  }, [visibleBookings, lessonBookingIds])
 
   const list = useMemo(() => {
-    return sortedBookings(bookings).filter(
+    return sortedBookings(visibleBookings).filter(
       (b) =>
         (filters.courtType === 'all' || b.type === filters.courtType) &&
+        (filters.courtLesson === 'all' ||
+          (filters.courtLesson === 'lesson' ? lessonBookingIds.has(b.id) : !lessonBookingIds.has(b.id))) &&
         (!q ||
           [b.name, b.city, b.address, b.partners, b.notes, b.surface]
             .join(' ')
             .toLowerCase()
             .includes(q)),
     )
-  }, [bookings, filters.courtType, q])
+  }, [visibleBookings, filters.courtType, filters.courtLesson, lessonBookingIds, q])
 
   const onDelete = async (id: string) => {
     if (!(await askConfirm('确定删除这条场地记录吗？关联课程会保留。', { title: '确认操作', destructive: true }))) return
@@ -103,6 +124,19 @@ export function CourtsView() {
             ),
           )}
         </ToggleButtonGroup>
+        <ToggleButtonGroup
+          value={filters.courtLesson}
+          exclusive
+          size="small"
+          aria-label="按是否上课筛选"
+          onChange={(_, v: string | null) => v && setFilter('courtLesson', v)}
+        >
+          {COURT_LESSON_FILTERS.map((o) => (
+            <ToggleButton key={o.id} value={o.id} aria-label={`${o.label} ${lessonCounts[o.id] ?? 0} 条`}>
+              {o.label} {lessonCounts[o.id] ?? 0}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
         <SearchInput
           id="courtSearch"
           value={filters.court}
@@ -114,8 +148,10 @@ export function CourtsView() {
       <div className="card-list" id="courtList">
         {list.length === 0 ? (
           <EmptyBox
-            title={q || filters.courtType !== 'all' ? '没有匹配的场地记录' : '还没有场地记录'}
-            desc="记录球场和打球时长，免费场也能计入打球统计。"
+            title={q || filters.courtType !== 'all' || filters.courtLesson !== 'all' ? '没有匹配的场地记录' : '还没有场地记录'}
+            desc={q || filters.courtType !== 'all' || filters.courtLesson !== 'all'
+              ? '换个筛选条件试试。'
+              : '记录球场和打球时长，免费场也能计入打球统计。'}
             action={
               <Button startIcon={<Icon name="plus" />} variant="contained" onClick={() => openModal({ kind: 'booking' })}>
                 记一次打球
@@ -142,10 +178,16 @@ export function CourtsView() {
                       {t.icon} {t.label}
                     </Tag>
                     <Tag tone="neutral">{statusLabel(b.status)}</Tag>
+                    <Tag tone={linked ? 'grass' : 'neutral'}>{linked ? '上课' : '自主练习'}</Tag>
+                    {b.syncedFrom ? <Tag tone="neutral">家人共享</Tag> : null}
                   </div>
 
                   <div className="court-meta">
-                    <span><Icon name="calendar" size={14} />{fmtDate(b.date)}</span>
+                    <span>
+                      <Icon name="calendar" size={14} />
+                      {fmtDate(b.date)}
+                      <span className="court-wd">{dateParts(b.date).wd}</span>
+                    </span>
                     {b.timeSlot ? <span>{b.timeSlot}</span> : null}
                     <span><Icon name="clock" size={14} />{fmtHours(num(b.duration) / 60)} 小时</span>
                     {b.surface ? <span>{b.surface}</span> : null}
