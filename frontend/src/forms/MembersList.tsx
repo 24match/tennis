@@ -18,7 +18,6 @@ interface MemberRow {
 export function MembersList({ familyId, familyName }: { familyId: string; familyName?: string }) {
   const closeModal = useAppStore((s) => s.closeModal)
   const showToast = useAppStore((s) => s.showToast)
-  const resetMemberPassword = useAppStore((s) => s.resetMemberPassword)
   const [list, setList] = useState<MemberRow[] | null>(null)
 
   useEffect(() => {
@@ -36,15 +35,6 @@ export function MembersList({ familyId, familyName }: { familyId: string; family
       alive = false
     }
   }, [familyId, showToast])
-
-  const onResetPassword = async (u: MemberRow) => {
-    const name = u.displayName || u.username
-    const ok = await askConfirm(
-      `确定把「${name}」（${u.username}）的密码重置为 123456 吗？重置后该账号已登录的设备会立即退出。`,
-      { title: '重置密码', confirmText: '重置密码' },
-    )
-    if (ok) await resetMemberPassword(u.id)
-  }
 
   return (
     <Modal
@@ -70,14 +60,7 @@ export function MembersList({ familyId, familyName }: { familyId: string; family
               </span>
               <span className="member-ops">
                 <span className="member-role">{u.role === 'super' ? '超级管理员' : '成员'}</span>
-                <Button
-                  startIcon={<Icon name="key" size={14} />}
-                  variant="outlined"
-                  size="small"
-                  onClick={() => onResetPassword(u)}
-                >
-                  重置密码
-                </Button>
+                <ResetMemberButton member={u} />
               </span>
             </div>
           ))
@@ -85,5 +68,24 @@ export function MembersList({ familyId, familyName }: { familyId: string; family
       </div>
       <HintBox>成员账号由超级管理员创建；重置后密码统一为 123456，且该账号现有登录会话会失效。</HintBox>
     </Modal>
+  )
+}
+
+export function ResetMemberButton({ member }: { member: MemberRow }) {
+  const resetMemberPassword = useAppStore(s => s.resetMemberPassword)
+  const onResetPassword = async (u: MemberRow) => {
+    const name = u.displayName || u.username
+    const ok = await askConfirm(
+      `确定把「${name}」（${u.username}）的密码重置为 123456 吗？重置后该账号已登录的设备会立即退出。`,
+      { title: '重置密码', confirmText: '重置密码' },
+    )
+    if (ok) await resetMemberPassword(u.id)
+  }
+
+  return (
+    <Button startIcon={<Icon name="key" size={14} />} variant="outlined" size="small"
+      onClick={() => onResetPassword(member)}>
+      重置密码
+    </Button>
   )
 }

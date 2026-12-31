@@ -160,7 +160,16 @@ export interface PlayDay {
   free: number
 }
 
+export interface FamilyStats extends Family {
+  games: number
+  minutes: number
+  lastPlay: string | null
+  cents: number
+}
+
 export interface Dashboard {
+  familyStats: FamilyStats[]
+  remainingHours: number
   families: Family[]
   summary: Summary
   days: PlayDay[]

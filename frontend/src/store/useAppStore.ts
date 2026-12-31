@@ -1,3 +1,4 @@
+import { askConfirm } from './useConfirmStore'
 import { create } from 'zustand'
 import * as api from '../api/client'
 import { setUnauthorizedHandler } from '../api/client'
@@ -52,6 +53,9 @@ function normalize(d: Partial<AppData> | null | undefined): AppData {
 
 export type AuthMode = 'login' | 'setup' | null
 
+/** 登录入口：user = 家庭用户界面；admin = 超级管理员控制台 */
+export type AuthView = 'user' | 'admin'
+
 /** 提示条语义：成功/普通提示用深绿，失败用暗红（由 MUI Alert 的 severity 决定） */
 export type ToastSeverity = 'success' | 'info' | 'error'
 
@@ -73,6 +77,10 @@ interface AppState {
   appVersion: string
   /* 会话 */
   authMode: AuthMode
+  /** 登录入口：决定展示家庭用户界面还是超管控制台登录页 */
+  authView: AuthView
+  /** 超管登录后 true 显示管理控制台；false 时切回经典记分界面浏览家庭数据 */
+  adminMode: boolean
   /** 首次读取会话状态时保持遮罩，避免空数据页闪现 */
   initializing: boolean
   familyView: string
@@ -87,7 +95,7 @@ interface AppState {
 
   /* ---------- 生命周期 ---------- */
   init: () => Promise<void>
-  refresh: (quiet?: boolean) => Promise<boolean>
+  refresh: (quiet?: boolean, family?: string) => Promise<boolean>
   testConnection: (quiet?: boolean) => Promise<boolean>
 
   /* ---------- 会话 ---------- */
@@ -98,6 +106,8 @@ interface AppState {
   }) => Promise<boolean>
   doLogout: () => Promise<void>
   switchFamily: (v: string) => Promise<void>
+  setAuthView: (v: AuthView) => void
+  setAdminMode: (v: boolean) => void
 
   /* ---------- UI ---------- */
   setFilter: <K extends keyof Filters>(key: K, value: Filters[K]) => void
@@ -137,6 +147,14 @@ let toastKey = 0
 
 let refreshSequence = 0
 
+export function familyScope(state: AppState) {
+  if (!state.familyView) return '全部家庭'
+  const family = state.data.families.find(f => f.id === state.familyView)
+  return '家庭「' + (family?.name ?? state.familyView) + '」'
+}
+
+const records = '课程、场地、装备和教练学时账户'
+
 export const useAppStore = create<AppState>((set, get) => ({
   data: emptyData(),
   online: false,
@@ -145,6 +163,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   countsText: '',
   appVersion: '',
   authMode: null,
+  authView: 'user',
+  adminMode: true,
   initializing: true,
   familyView: '',
   filters: { lesson: '', skill: '', court: '', courtType: 'all', courtLesson: 'all', racket: '' },
@@ -178,14 +198,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  refresh: async (quiet = false) => {
+  refresh: async (quiet = false, family = get().familyView) => {
     const seq = ++refreshSequence
-    const family = get().familyView
     try {
       const { me, metrics } = await api.fetchDashboard(todayStr(), family)
-      if (seq !== refreshSequence || family !== get().familyView || get().authMode) return false
+      if (seq !== refreshSequence || get().authMode) return false
       const { summary, families } = metrics
-      set({ data: { ...emptyData(), me, metrics, summary, families }, online: true, lastError: '' })
+      set({ familyView: family, data: { ...emptyData(), me, metrics, summary, families }, online: true, lastError: '' })
       return true
     } catch (err) {
       if (seq !== refreshSequence) return false
@@ -231,6 +250,18 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       set({ authMode: null, familyView: '' })
       await get().refresh(true)
+
+      // 从超管入口登录的家庭账号不算数：立即登出并提示走正确的入口
+      if (get().authView === 'admin' && get().data.me?.role !== 'super') {
+        try {
+          await api.logout()
+        } catch {
+          /* 登出失败也照常回退界面 */
+        }
+        set({ data: emptyData(), authMode: 'login' })
+        throw new Error('该账号不是超级管理员，请从「家庭用户登录」进入')
+      }
+
       await get().testConnection(true)
       get().showToast(mode === 'setup' ? '初始化完成，开始记录吧' : '欢迎回来')
       return true
@@ -250,17 +281,22 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       data: emptyData(),
       authMode: 'login',
+      authView: 'user',
+      adminMode: true,
       familyView: '',
       modal: null,
     })
   },
 
   switchFamily: async (v) => {
-    set({ familyView: v || '' })
-    await get().refresh(true)
+    if (!(await get().refresh(false, v))) return
     const f = get().data.families.find((x) => x.id === v)
     get().showToast(v ? `已切换到 ${f?.name || '所选家庭'}` : '显示全部家庭')
   },
+
+  setAuthView: (v) => set({ authView: v }),
+
+  setAdminMode: (v) => set({ adminMode: v }),
 
   /* ---------------- UI ---------------- */
 
@@ -346,7 +382,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   removeFamily: async (id) =>
-    get().commit(() => api.deleteFamily(id), '家庭已删除'),
+    get().commit(async () => {
+      await api.deleteFamily(id)
+      if (get().familyView === id) set({ familyView: '' })
+    }, '家庭已删除'),
 
   updatePassword: async (oldPassword, newPassword) => {
     const ok = await get().commit(
@@ -387,14 +426,22 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   importJSON: async (file) => {
+    const family = get().familyView
+    if (!family) {
+      get().showToast('请先选择一个家庭，再导入数据', 'error')
+      return
+    }
     try {
       const text = await file.text()
       const d = JSON.parse(text)
       if (!d || !Array.isArray(d.lessons) || !Array.isArray(d.bookings) || !Array.isArray(d.skills)) {
         throw new Error('文件格式不正确')
       }
-      if (!window.confirm('导入会用文件内容覆盖数据库中的全部记录，确定继续吗？')) return
-      await get().commit(() => api.replaceState(normalize(d), get().familyView), '导入成功，已写入数据库')
+      if (get().familyView !== family) return
+      if (!(await askConfirm(`导入将覆盖${familyScope(get())}的${records}。请先导出备份。`, {
+        title: '确认导入', confirmText: '覆盖并导入', destructive: true,
+      })) || get().familyView !== family) return
+      await get().commit(() => api.replaceState(normalize(d), family), '导入成功，已写入数据库')
     } catch (err) {
       const message = err instanceof Error ? err.message : '导入失败'
       get().showToast('导入失败：' + message, 'error')
@@ -402,12 +449,28 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   loadDemo: async () => {
+    const family = get().familyView
+    if (!family) {
+      get().showToast('请先选择一个家庭，再写入演示数据', 'error')
+      return false
+    }
+    if (!(await askConfirm(`演示数据将覆盖${familyScope(get())}的${records}。请先导出备份。`, {
+      title: '写入演示数据', confirmText: '确认覆盖', destructive: true,
+    })) || family !== get().familyView) return false
     const demo = buildDemo((get().data.metrics?.skills || []).map((s) => ({ ...s, note: '' })))
     demo.skills = [] // 动作库为共享字典，保留数据库中的备注
-    return get().commit(() => api.replaceState(demo, get().familyView), '演示数据已写入数据库')
+    return get().commit(() => api.replaceState(demo, family), '演示数据已写入数据库')
   },
 
   clearAll: async () => {
+    const family = get().familyView
+    const scope = familyScope(get())
+    if (!(await askConfirm(`将删除${scope}的${records}，保留动作库。此操作不可恢复，请先导出备份。`, {
+      title: '清空业务数据', confirmText: '继续', destructive: true,
+    }))) return false
+    if (!(await askConfirm(`确认永久删除${scope}的${records}？`, {
+      title: '最后确认', confirmText: '永久删除', destructive: true,
+    })) || family !== get().familyView) return false
     return get().commit(
       () =>
         api.replaceState({
@@ -417,8 +480,8 @@ export const useAppStore = create<AppState>((set, get) => ({
           lessons: [],
           bookings: [],
           rackets: [],
-        }, get().familyView),
-      '数据库记录已清空',
+        }, family),
+      '业务数据已清空',
     )
   },
 }))

@@ -1,8 +1,8 @@
 , plays AS (
-  SELECT play_date AS day,court_type AS type,greatest(0,duration_min) AS minutes,(cost=0)::int AS free
+  SELECT family_id,play_date AS day,court_type AS type,greatest(0,duration_min) AS minutes,(cost=0)::int AS free
   FROM courts WHERE status IN ('','done') AND play_date <= $4::date
   UNION ALL
-  SELECT lesson_date,CASE WHEN kind='发球机练习' THEN 'machine' ELSE 'other' END,greatest(0,duration_min),0
+  SELECT family_id,lesson_date,CASE WHEN kind='发球机练习' THEN 'machine' ELSE 'other' END,greatest(0,duration_min),0
   FROM l WHERE lesson_date <= $4::date AND NOT EXISTS (
     SELECT 1 FROM courts WHERE id=l.booking_id AND status IN ('','done') AND play_date <= $4::date
   )
@@ -12,7 +12,7 @@
     CASE WHEN jsonb_typeof(recharges)='array' THEN recharges ELSE jsonb_build_array(jsonb_build_object('at','','amount',total_cost)) END
   ) payment WHERE $3 OR user_id=$1
 ), expenses AS (
-  SELECT play_date::text AS date,'booking' AS kind,cost FROM b WHERE status<>'cancelled'
+  SELECT play_date::text AS date,'booking' AS kind,cost FROM b WHERE status<>'cancelled' AND (NOT $3 OR synced_from='')
   UNION ALL SELECT buy_date::text,'equipment',cost FROM r
   UNION ALL SELECT day,'hours',amount FROM payments WHERE day<>''
 ), totals AS (
@@ -29,12 +29,36 @@
   SELECT own, to_jsonb(totals) - 'own' || jsonb_build_object('spend',"bookingCost"+"racketCost"+"hoursCost") AS value FROM totals
 ), families_list AS (
  SELECT id,name,(SELECT count(*) FROM users u WHERE u.family_id=f.id) AS members FROM families f WHERE $3 ORDER BY created_at
+), family_play AS (
+ SELECT family_id,count(*) AS games,sum(minutes) AS minutes,max(day) AS last_play
+ FROM plays WHERE $3 GROUP BY family_id
+), family_spend AS (
+ -- 累计包含没有充值日期的旧账户，同行副本不重复计费。
+ SELECT family_id,round(sum(amount)*100) AS cents FROM (
+   SELECT family_id,cost AS amount FROM b WHERE status<>'cancelled' AND synced_from=''
+   UNION ALL SELECT family_id,cost FROM r
+   UNION ALL SELECT family_id,total_cost FROM h
+ ) costs WHERE $3 GROUP BY family_id
+), family_stats AS (
+ SELECT f.id,f.name,f.members,coalesce(p.games,0) AS games,coalesce(p.minutes,0) AS minutes,
+   p.last_play AS "lastPlay",coalesce(s.cents,0) AS cents
+ FROM families_list f LEFT JOIN family_play p ON p.family_id=f.id LEFT JOIN family_spend s ON s.family_id=f.id
+ WHERE $3 AND ($2='' OR f.id=$2)
+), account_usage AS (
+ -- 单家庭总览按账户分别扣减，与分页学时账户的 fillUsage 一致。
+ SELECT c.id,c.total_hours,coalesce(sum(x.duration_min),0) AS minutes
+ FROM h c LEFT JOIN l x ON x.count_hours AND x.user_id<>'' AND x.kind NOT IN ('体验课','自主练习')
+   AND ((x.hours_account_id=c.id AND x.family_id=c.family_id)
+     OR (x.hours_account_id='' AND x.user_id=c.user_id AND trim(x.coach)=trim(c.coach)))
+ WHERE $3 AND $2<>'' GROUP BY c.id,c.total_hours
 ), ratings AS (
  SELECT coalesce(nullif(ls.skill_id,''),s.id) AS id,max(ls.level) AS max,count(*) AS count
  FROM lesson_skills ls JOIN l ON l.id=ls.lesson_id LEFT JOIN skills s ON ls.skill_id='' AND s.name=ls.skill_name
  GROUP BY 1
 )
 SELECT json_build_object(
+ 'familyStats',ARRAY(SELECT fs FROM family_stats fs ORDER BY fs."lastPlay" DESC NULLS LAST,fs.name,fs.id),
+ 'remainingHours',(SELECT coalesce(sum(greatest(0,total_hours-minutes/60.0)),0) FROM account_usage),
  'families',ARRAY(SELECT f FROM families_list f),
  'summary',json_build_object('scope',CASE WHEN NOT $3 THEN 'own' WHEN $2='' THEN 'all' ELSE 'family' END,
    'scopeLabel',CASE WHEN NOT $3 THEN '我 + 家庭合计' WHEN $2='' THEN '全部家庭' ELSE (SELECT name FROM families_list WHERE id=$2) END,

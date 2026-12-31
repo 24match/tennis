@@ -80,6 +80,7 @@ function AccountMenu({ me, closeDrawer }: { me: User; closeDrawer?: () => void }
   const trigger = useRef<HTMLButtonElement>(null)
   const doLogout = useAppStore((s) => s.doLogout)
   const openModal = useAppStore((s) => s.openModal)
+  const setAdminMode = useAppStore((s) => s.setAdminMode)
 
   const isSuper = me.role === 'super'
   const close = () => setMode(null)
@@ -125,6 +126,11 @@ function AccountMenu({ me, closeDrawer }: { me: User; closeDrawer?: () => void }
             {!isSuper && (
               <ButtonBase onClick={() => choose(() => openModal({ kind: 'password' }))}>
                 <Icon name="key" />改密码
+              </ButtonBase>
+            )}
+            {isSuper && (
+              <ButtonBase onClick={() => choose(() => setAdminMode(true))}>
+                <Icon name="grid" />管理后台
               </ButtonBase>
             )}
             <ButtonBase onClick={() => choose(doLogout)}>

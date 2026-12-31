@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { AuthScreen } from './components/AuthScreen'
+import AdminDashboard from './admin/dashboard/Dashboard'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ConnBanner } from './components/ConnBanner'
 import { Footer } from './components/Footer'
@@ -29,6 +30,7 @@ const OPEN_PARAM_KINDS: Record<string, ModalKind> = {
 export default function App() {
   const init = useAppStore((s) => s.init)
   const me = useAppStore((s) => s.data.me)
+  const adminMode = useAppStore((s) => s.adminMode)
   const openModal = useAppStore((s) => s.openModal)
   const testConnection = useAppStore((s) => s.testConnection)
 
@@ -64,32 +66,41 @@ export default function App() {
     if (view === 'data' && me?.role === 'super') testConnection(true)
   }, [view, me, testConnection])
 
+  // 超管登录后默认进入管理控制台；「记分界面」按钮可切回经典视图浏览家庭数据
+  const adminConsole = me?.role === 'super' && adminMode
+
   return (
     <>
-      <div className="grain" aria-hidden="true" />
+      {!adminConsole && <div className="grain" aria-hidden="true" />}
 
       <AuthScreen />
 
-      <Hero />
+      {adminConsole ? (
+        <AdminDashboard />
+      ) : (
+        <>
+          <Hero />
 
-      <Nav view={view} onChange={navigate} />
+          <Nav view={view} onChange={navigate} />
 
-      <div className="wrap main-wrap">
-        <ConnBanner />
+          <div className="wrap main-wrap">
+            <ConnBanner />
 
-        {/* key 随页签变化触发一次淡入上移，切页不再「硬切」 */}
-        <main key={view} className="view-enter">
-          {view === 'overview' && <OverviewView />}
-          {view === 'lessons' && <LessonsView />}
-          {view === 'skills' && <SkillsView />}
-          {view === 'courts' && <CourtsView />}
-          {view === 'rackets' && <RacketsView />}
-          {view === 'hours' && <HoursView />}
-          {view === 'data' && me?.role === 'super' && <DataView />}
-        </main>
-      </div>
+            {/* key 随页签变化触发一次淡入上移，切页不再「硬切」 */}
+            <main key={view} className="view-enter">
+              {view === 'overview' && <OverviewView />}
+              {view === 'lessons' && <LessonsView />}
+              {view === 'skills' && <SkillsView />}
+              {view === 'courts' && <CourtsView />}
+              {view === 'rackets' && <RacketsView />}
+              {view === 'hours' && <HoursView />}
+              {view === 'data' && me?.role === 'super' && <DataView />}
+            </main>
+          </div>
 
-      <Footer />
+          <Footer />
+        </>
+      )}
 
       <ModalHost />
       <ConfirmDialog />

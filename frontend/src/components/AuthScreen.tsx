@@ -1,17 +1,31 @@
 import { useState, type FormEvent } from 'react'
-import { Alert, Button, CircularProgress, TextField } from '@mui/material'
+import { Alert, Button, CircularProgress, Link, TextField } from '@mui/material'
 import { useAppStore } from '../store/useAppStore'
+import { AdminLogin } from '../admin/AdminLogin'
 import { CourtCrest } from './ui/CourtCrest'
 
 /**
  * 登录 / 初始化界面。
  * 首次使用（后端还没有超级管理员）时自动切到「创建超级管理员」模式。
+ * 超级管理员走独立入口（AdminLogin），家庭用户保持这套界面。
+ */
+/**
+ * 登录 / 初始化界面的分流入口。
+ * 首次使用（后端还没有超级管理员）时自动切到「创建超级管理员」模式。
+ * 超级管理员走独立入口（AdminLogin），家庭用户保持这套界面。
  */
 export function AuthScreen() {
+  const authView = useAppStore((s) => s.authView)
+  if (authView === 'admin') return <AdminLogin />
+  return <UserAuthScreen />
+}
+
+function UserAuthScreen() {
   const authMode = useAppStore((s) => s.authMode)
   const initializing = useAppStore((s) => s.initializing)
   const submitting = useAppStore((s) => s.submitting)
   const submitAuth = useAppStore((s) => s.submitAuth)
+  const setAuthView = useAppStore((s) => s.setAuthView)
 
   const [username, setUsername] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -116,6 +130,20 @@ export function AuthScreen() {
             ? '建好后可在「数据与连接」里新建家庭、添加家庭成员。'
             : '忘记密码请联系超级管理员重置。'}
         </p>
+
+        {!isSetup && (
+          <Link
+            component="button"
+            type="button"
+            underline="hover"
+            variant="body2"
+            color="text.secondary"
+            onClick={() => setAuthView('admin')}
+            sx={{ display: 'block', mx: 'auto', fontSize: '12px' }}
+          >
+            超级管理员登录
+          </Link>
+        )}
       </div>
     </div>
   )

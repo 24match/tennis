@@ -2,12 +2,14 @@ import { Icon } from '../components/ui/Icon'
 import { useRef } from 'react'
 import { SectionHead } from '../components/SectionHead'
 import { Tag } from '../components/ui/Tag'
-import { useAppStore } from '../store/useAppStore'
+import { familyScope, useAppStore } from '../store/useAppStore'
 import { Button, Divider } from '@mui/material'
 import { askConfirm } from '../store/useConfirmStore'
 
 /** 数据与连接：仅超级管理员可见 */
 export function DataView() {
+  const scope = useAppStore(familyScope)
+  const hasFamily = useAppStore(s => Boolean(s.familyView))
   const metrics = useAppStore((s) => s.data.metrics)
   const families = useAppStore((s) => s.data.families)
   const online = useAppStore((s) => s.online)
@@ -29,17 +31,6 @@ export function DataView() {
     ['装备', metrics?.summary.familyTotals.rackets ?? 0],
     ['大类', metrics?.skills.length ?? 0],
   ]
-
-  const onLoadDemo = async () => {
-    if (!(await askConfirm('载入演示数据会覆盖数据库中的课程与场地记录，确定继续吗？', { title: '确认操作', destructive: true }))) return
-    await loadDemo()
-  }
-
-  const onClearAll = async () => {
-    if (!(await askConfirm('将清空数据库中的全部课程与场地记录（动作库保留），且不可恢复。确定继续吗？', { title: '确认操作', destructive: true }))) return
-    if (!(await askConfirm('再确认一次：建议先导出备份。真的要清空吗？', { title: '确认操作', destructive: true }))) return
-    await clearAll()
-  }
 
   const onDeleteFamily = async (id: string, name: string) => {
     if (!(await askConfirm(`删除「${name}」会同时删除它的成员和全部记录，且不可恢复。确定继续吗？`, { title: '确认操作', destructive: true }))) return
@@ -93,12 +84,12 @@ export function DataView() {
 
           <div className="field">
             <label>导出 / 导入</label>
-            <p className="hint">把数据库里的内容导出成 JSON 备份；导入会用备份覆盖数据库。</p>
+            <p className="hint">当前范围为{scope}。导入和写入演示数据前，请先选择一个家庭。</p>
             <div className="btn-row">
               <Button startIcon={<Icon name="download" />} variant="outlined" onClick={() => exportJSON()}>
                 导出 JSON
               </Button>
-              <Button startIcon={<Icon name="upload" />} variant="outlined" onClick={() => fileRef.current?.click()}>
+              <Button startIcon={<Icon name="upload" />} variant="outlined" disabled={!hasFamily} onClick={() => fileRef.current?.click()}>
                 导入 JSON
               </Button>
               <input
@@ -118,7 +109,7 @@ export function DataView() {
           <Divider />
 
           <div className="field">
-            <label>数据库当前记录</label>
+            <label>当前范围记录</label>
             <div className="mini-stats">
               {stats.map(([k, v]) => (
                 <div className="mini-stat" key={k}>
@@ -134,14 +125,14 @@ export function DataView() {
           <div className="field danger-zone">
             <label>清空与演示</label>
             <div className="btn-row">
-              <Button startIcon={<Icon name="play-circle" />} variant="outlined" onClick={onLoadDemo}>
+              <Button startIcon={<Icon name="play-circle" />} variant="outlined" disabled={!hasFamily} onClick={() => loadDemo()}>
                 写入演示数据
               </Button>
-              <Button startIcon={<Icon name="trash-2" />} variant="outlined" color="error" onClick={onClearAll}>
-                清空课程与场地
+              <Button startIcon={<Icon name="trash-2" />} variant="outlined" color="error" onClick={() => clearAll()}>
+                清空业务数据
               </Button>
             </div>
-            <p className="hint">清空会删除数据库中的课程与场地（动作库保留），不可恢复，请先导出备份。</p>
+            <p className="hint">清空将永久删除{scope}的课程、场地、装备和教练学时账户，保留动作库。请先导出备份。</p>
           </div>
         </div>
       </div>

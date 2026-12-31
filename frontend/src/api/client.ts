@@ -121,7 +121,7 @@ export const createUser = (payload: {
 }) => apiFetch('/users', { method: 'POST', body: payload })
 
 export const fetchUsers = (familyId: string) =>
-  apiFetch<Array<{ id: string; username: string; displayName: string; role: string }>>(
+  apiFetch<FamilyUser[]>(
     `/users?familyId=${encodeURIComponent(familyId)}`,
   )
 

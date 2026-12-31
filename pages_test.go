@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/url"
 	"os"
 	"testing"
@@ -68,13 +69,51 @@ func TestReadPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		var d struct {
-			Summary          Summary
+			Summary     Summary
+			Families    []Family
+			FamilyStats []struct {
+				ID             string
+				Cents          int64
+				Games, Minutes int
+			}
+			Days             []struct{ Count, Minutes int }
+			RemainingHours   float64
 			BookingCount     int
 			Skills, Accounts []json.RawMessage
 			Courts           []struct{ N, Linked int }
 		}
 		if err = json.Unmarshal(raw, &d); err != nil {
 			t.Fatal(err)
+		}
+		if sc.me.Role != "super" {
+			if len(d.FamilyStats) != 0 || d.RemainingHours != 0 {
+				t.Fatal("member received admin statistics")
+			}
+		} else {
+			expected := len(d.Families)
+			if sc.family != "" {
+				expected = 1
+			}
+			if len(d.FamilyStats) != expected {
+				t.Fatal("wrong family count in dashboard")
+			}
+			var games, minutes int
+			var cents int64
+			for _, row := range d.FamilyStats {
+				if sc.family != "" && sc.family != row.ID {
+					t.Fatal("family statistics outside selected scope")
+				}
+				games += row.Games
+				minutes += row.Minutes
+				cents += row.Cents
+			}
+			for _, day := range d.Days {
+				games -= day.Count
+				minutes -= day.Minutes
+			}
+			if games != 0 || minutes != 0 || cents != int64(math.Round(d.Summary.Family.Spend*100)) {
+				t.Fatal("family statistics disagree with dashboard totals")
+			}
 		}
 		totals := d.Summary.Mine
 		if sc.me.Role == "super" {
